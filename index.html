@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop calculator</title>
+<meta name="claude:search" content="A parts and labour bill calculator for a roleplay mechanic shop. One tab for body repairs, cosmetics, brakes, radiators and other upgrades, and one for engine builds, each with its own bill. Choose each part from dropdowns (picking a block fills in the quantities), edit quantities, and see the parts cost, labour at an editable percent, discounts, the grand total, the amount owed to the mechanic, and a copyable shopping list. Styled like a parts-counter invoice. Also called an engine build cost sheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: parts-counter invoice. Parts list on the left, sticky totals slip on the right. */
+:root{--bg:#eceff2;--panel:#fff;--field:#f5f7f9;--ink:#15212c;--muted:#5b6876;--line:#d5dbe1;--accent:#d9480f;--accent-ink:#fff;--store-a:#1c6ea4;--store-s:#7a5f00;--good:#2b8a3e;--warn:#b45309;--display:'Barlow Condensed','Arial Narrow',sans-serif;--body:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-themeopt="light"]){--bg:#11171d;--panel:#1a232c;--field:#121a21;--ink:#e7edf2;--muted:#9aa8b5;--line:#2b3743;--accent:#ff7a3d;--accent-ink:#1a1008;--store-a:#6bb6e8;--store-s:#e0b84a;--good:#69c77c;--warn:#f0a35a;color-scheme:dark}}
+:root[data-theme="light"]{--bg:#eceff2;--panel:#fff;--field:#f5f7f9;--ink:#15212c;--muted:#5b6876;--line:#d5dbe1;--accent:#d9480f;--accent-ink:#fff;--store-a:#1c6ea4;--store-s:#7a5f00;--good:#2b8a3e;--warn:#b45309;color-scheme:light}
+:root[data-theme="dark"]{--bg:#11171d;--panel:#1a232c;--field:#121a21;--ink:#e7edf2;--muted:#9aa8b5;--line:#2b3743;--accent:#ff7a3d;--accent-ink:#1a1008;--store-a:#6bb6e8;--store-s:#e0b84a;--good:#69c77c;--warn:#f0a35a;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--body)}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* one control size and radius everywhere */
+input:not([type=checkbox]),select,.seg,.btn,.setbtn,.qty button{border-radius:8px}
+input:not([type=checkbox]),select,.btn,.setbtn,.qty button,.seg button{min-height:38px}
+.row input,.qty button{border-radius:8px}
+.card h2{margin-bottom:12px}
+.row.empty-slot .nm select{color:var(--muted)}
+.row.empty-slot .qty,.row.empty-slot .lt{opacity:.45}
+.dash{color:var(--muted)}
+.hint{font-style:normal;text-transform:none;letter-spacing:0;font-size:11px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<header class="top">
+<style>
+.top{max-width:1320px;margin:0 auto;padding:22px 16px 6px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+.top h1{margin:0;font:700 34px/1 var(--display);letter-spacing:.02em;text-transform:uppercase}
+.top p{margin:4px 0 0;color:var(--muted)}
+.setbtn{display:inline-flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:500}
+.setbtn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.hbtns{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.tabs{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:3px}
+.tabs button{border:0;background:none;padding:7px 16px;border-radius:6px;cursor:pointer;font-weight:500;color:var(--muted)}
+.tabs button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+</style>
+<div>
+<h1>Shop calculator</h1>
+<p id="sub">Prices are in USD.</p>
+</div>
+<div class="hbtns"><div class="tabs" role="group" aria-label="Section"><button type="button" data-tab="other" aria-pressed="true">Repairs &amp; upgrades</button><button type="button" data-tab="build" aria-pressed="false">Engine</button></div>
+<button type="button" class="setbtn" id="settingsBtn" aria-pressed="false"><span aria-hidden="true">⚙</span> <span id="setLbl">Settings</span></button></div>
+</header>
+
+<div class="wrap" id="wrap">
+<style>
+.wrap{max-width:1320px;margin:0 auto;padding:12px 16px 48px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card+.card{margin-top:16px}
+@media (min-width:1101px){.wrap.solo{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1100px){.wrap{grid-template-columns:minmax(0,1fr)}#summary{order:-1;position:static!important;max-height:none!important}}
+</style>
+
+<main id="left">
+
+<section id="buildView">
+<style>
+.setup .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px 18px}
+.opt select{width:100%;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.opt .lab{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;background:var(--field);padding:7px 8px;cursor:pointer;font-size:13px;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.inline{display:flex;align-items:center;gap:8px}
+.inline input[type=number]{width:70px;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-family:var(--mono)}
+.card h2{margin:0 0 10px;font:600 13px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+</style>
+<div class="card setup">
+<h2>Engine</h2>
+<div class="opts">
+<div class="opt"><span class="lab">Quick fill</span>
+<select id="presetSel" aria-label="Preset build"><option value="">Choose a preset…</option><option value="billet">Full billet build</option><option value="forged">Forged steel build</option></select></div>
+<div class="opt"><span class="lab">Valve train / cam type (permanent once loaded)</span>
+<select id="valveSel" aria-label="Valve train"><option value="dohc">Dual Overhead Cam (DOHC)</option><option value="sohc">Single Overhead Cam (SOHC)</option><option value="ohv">Overhead Valve (OHV / pushrod)</option><option value="flat">Side Valve (Flathead)</option></select></div>
+</div>
+</div>
+<style>
+.parts{padding:6px 16px 10px}
+.gh{margin:14px 0 2px;font:700 19px/1 var(--display);letter-spacing:.04em;text-transform:uppercase}
+.row{display:grid;grid-template-columns:minmax(300px,1.8fr) 84px 104px 112px 100px 24px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.row.head{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:12px 0 6px}
+.row:last-child{border-bottom:0}
+.nm small{display:block;color:var(--muted);font-size:12px}
+.nm .slot{display:block;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.nm select{width:100%;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:9px 10px;min-width:0;font-size:15px;text-overflow:ellipsis}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid currentColor}
+.pill.A{color:var(--store-a)}.pill.S{color:var(--store-s)}.pill.O{color:var(--muted)}
+.row input{width:100%;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-family:var(--mono);font-size:14px;font-variant-numeric:tabular-nums;min-width:0}
+.qty{display:flex;gap:4px}
+.qty input{text-align:center}
+.qty button,.x{width:30px;flex:none;border:1px solid var(--line);background:var(--field);border-radius:6px;cursor:pointer;line-height:1}
+.x{border:0;background:none;color:var(--muted);font-size:18px}
+.x:hover{color:var(--accent)}
+.lt{text-align:right;font:500 14px var(--mono);font-variant-numeric:tabular-nums}
+.lbl{display:none}
+.add{display:flex;gap:10px;align-items:center;padding-top:14px;border-top:1px solid var(--line);margin-top:6px}
+.add select{flex:1;min-width:0;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:8px}
+@media (max-width:640px){.row{grid-template-columns:1fr 1fr 1fr;gap:8px}.row.head{display:none}.nm{grid-column:1/-1}.row .lt{grid-column:2/3;text-align:left}.lbl{display:block;font-size:11px;color:var(--muted)}.x{justify-self:end}}
+</style>
+<div class="card parts" id="parts" style="margin-top:16px"></div>
+</section>
+
+<section id="otherView" hidden>
+<style>
+.osearch{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px}
+.osearch input,.osearch select{width:100%;background:var(--field);border:1px solid var(--line);padding:9px 12px}
+.ores{margin-top:8px}
+.ores .hintline{color:var(--muted);font-size:13px;padding:10px 2px}
+.ores button{display:grid;grid-template-columns:minmax(0,1fr) 84px 104px 70px;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 2px;cursor:pointer;color:var(--ink)}
+.ores button:hover{background:var(--field)}
+.ores .oadd{justify-self:end;color:var(--accent);font-weight:600}
+.ores .more{color:var(--muted);font-size:13px;padding:8px 2px}
+@media (max-width:640px){.osearch{grid-template-columns:1fr}.ores button{grid-template-columns:1fr auto}}
+</style>
+<div class="card">
+<h2>Add a part</h2>
+<div class="osearch"><input id="oq" type="search" placeholder="Search: radiator, hood, tint, tyres…" aria-label="Search parts"><select id="oCat" aria-label="Category"></select></div>
+<div class="ores" id="oResults"></div>
+</div>
+<div class="card parts" id="oList" style="margin-top:16px"></div>
+</section>
+
+<section id="pricesView" hidden>
+<style>
+.sgrid{display:grid;grid-template-columns:190px minmax(0,1fr);gap:20px;align-items:start}
+.snav{display:flex;flex-direction:column;gap:4px;position:sticky;top:16px}
+.snav button{text-align:left;border:1px solid transparent;background:none;padding:10px 12px;border-radius:8px;cursor:pointer;font-weight:500;color:var(--muted)}
+.snav button[aria-pressed="true"]{background:var(--panel);border-color:var(--line);color:var(--ink)}
+.snav button[aria-pressed="true"]::before{content:"";display:inline-block;width:3px;height:14px;background:var(--accent);border-radius:2px;margin-right:8px;vertical-align:-2px}
+.sec[hidden]{display:none}
+.sec h3{margin:0 0 4px;font:700 22px/1 var(--display);letter-spacing:.03em;text-transform:uppercase}
+.sec .sub{margin:0 0 14px;color:var(--muted);font-size:13px}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 0;border-top:1px solid var(--line)}
+.srow:first-of-type{border-top:0}
+.srow b{display:block;font-weight:600}
+.srow span.d{display:block;color:var(--muted);font-size:13px;max-width:46ch}
+.srow .seg{width:230px;flex:none}
+.sw{width:42px;height:24px;flex:none;appearance:none;-webkit-appearance:none;border-radius:999px;background:var(--line);position:relative;cursor:pointer;border:0;transition:background .15s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw:checked{background:var(--accent)}
+.sw:checked::after{transform:translateX(18px)}
+.cform{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
+.cform label{font-size:12px;color:var(--muted);display:block}
+.cform input,.cform select{width:100%;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:7px 8px;margin-top:4px}
+.btn{border:0;background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:9px 16px;font-weight:600;cursor:pointer}
+.btn.ghost{background:var(--field);color:var(--ink);border:1px solid var(--line)}
+.compact .row{padding:2px 0;gap:8px}.compact .nm{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.compact .nm .slot{width:150px;flex:none;margin:0}.compact .nm select{flex:1;min-width:0}.compact .nm small{flex-basis:100%}.compact .row input,.compact .row select,.compact .qty button{min-height:30px;height:30px;padding-top:2px;padding-bottom:2px}.compact .gh{margin-top:8px;font-size:16px}.compact .hint{display:none}
+.nostore .pill{display:none}
+@media (max-width:760px){.sgrid{grid-template-columns:1fr}.snav{flex-direction:row;flex-wrap:wrap;position:static}.srow{flex-direction:column;align-items:flex-start}.srow .seg{width:100%}}
+</style>
+<div class="sgrid">
+<nav class="snav" aria-label="Settings sections">
+<button type="button" data-sec="mode">Price mode</button>
+<button type="button" data-sec="data">Reset and data</button>
+</nav>
+<div>
+<div class="card sec" id="sec-mode" hidden>
+<h3>Price mode</h3><p class="sub">Choose which prices both tabs use.</p>
+<div class="srow"><div><b>Show prices as</b><span class="d">Customer price is what you charge. Import cost is what the shop pays. The pay log can only be copied in customer price.</span></div>
+<div class="seg" role="group" aria-label="Price mode"><button type="button" data-mode="cust">Customer price</button><button type="button" data-mode="imp">Import cost</button></div></div>
+</div>
+<div class="card sec" id="sec-data" hidden>
+<h3>Reset and data</h3><p class="sub">Each button asks you to click twice, so nothing is lost by accident.</p>
+<div class="srow"><div><b>Clear the current build</b><span class="d">Removes every part and discount on both tabs.</span></div><button type="button" class="btn ghost" data-danger="clearBuild">Clear build</button></div>
+<div class="srow"><div><b>Reset everything</b><span class="d">Clears both bills and puts labour and price mode back to normal.</span></div><button type="button" class="btn ghost" data-danger="resetAll">Reset all</button></div>
+</div>
+</div>
+</div>
+</section>
+
+</main>
+
+<aside id="summary" class="card">
+<style>
+#summary{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;margin-top:0}
+#summary h3{margin:0 0 6px;font:700 19px/1 var(--display);letter-spacing:.04em;text-transform:uppercase}
+.basis{font-size:13px;color:var(--muted);margin-bottom:8px}
+.tot{margin:0}
+.tot div{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px dashed var(--line)}
+.tot dt{color:var(--muted)}
+.tot dd{margin:0;font:500 15px var(--mono);font-variant-numeric:tabular-nums}
+.tot .grand{border-bottom:0;border-top:2px solid var(--ink);margin-top:6px;padding-top:9px}
+.tot .grand dt{color:var(--ink);font-weight:600}
+.tot .grand dd{font-size:22px;font-weight:500}
+.miss{margin:8px 0 0;font-size:13px;color:var(--warn)}
+.alt{font-size:13px;color:var(--muted);margin-top:8px}
+.alt b{font:500 13px var(--mono);color:var(--ink)}
+
+.bh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}.bh h3{margin:0}
+.btn.sm{padding:4px 10px;min-height:30px;font-size:13px}
+.modenote{margin:0 0 8px;padding:7px 10px;border-left:3px solid var(--warn);background:var(--field);color:var(--warn);font-size:13px;font-weight:600}
+.btn:disabled{opacity:.45;cursor:default}
+.lrow{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted);margin:6px 0}
+.pr{font:500 14px var(--mono);font-variant-numeric:tabular-nums}.pr .np{color:var(--warn);font-family:var(--body)}
+.pctbox{display:inline-flex;align-items:center;gap:3px;color:var(--ink)}
+.pctbox input{width:52px;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font:14px var(--mono);text-align:right}
+.disc{display:flex;gap:10px;align-items:center}
+.disc .seg{width:90px;flex:none}
+.disc input{flex:1;min-width:0;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:500 16px var(--mono)}
+#summary hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+.qrow label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.qrow input{width:100%;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font:500 17px var(--mono)}
+.profit.pos{color:var(--good)}.profit.neg{color:var(--accent)}
+#list{white-space:pre-wrap;margin:0 0 10px;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:10px;font:13px/1.5 var(--mono);max-height:320px;overflow:auto}
+.copyrow{display:flex;gap:10px;align-items:center}
+#pay{white-space:pre-wrap;margin:0 0 10px;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:10px;font:13px/1.5 var(--mono);max-height:320px;overflow:auto}
+.copymsg{font-size:13px;color:var(--good)}
+</style>
+<div class="bh"><h3 id="billName">Bill</h3><button type="button" class="btn ghost sm" data-danger="newJob">Clear</button></div>
+<p class="modenote" id="modeNote" hidden>Showing import cost, not what the customer pays.</p>
+<dl class="tot">
+<div><dt>Parts cost</dt><dd id="tParts">$0.00</dd></div>
+<div><dt>Labour</dt><dd id="tLab">$0.00</dd></div>
+<div><dt>OTM (owed to mechanic)</dt><dd id="tOtm">$0.00</dd></div>
+<div id="discRow" hidden><dt>Discount</dt><dd id="tDisc">$0.00</dd></div>
+<div class="grand"><dt>Grand total</dt><dd id="tGrand">$0.00</dd></div>
+</dl>
+<p class="alt" id="roundNote" hidden></p>
+<p class="miss" id="miss" hidden></p>
+<hr>
+<h3>Labour and discount</h3>
+<div class="lrow"><label for="labPct">Labour rate</label><span class="pctbox"><input id="labPct" inputmode="decimal" aria-label="Labour percent"> %</span></div>
+<div class="lrow"><span>Discount</span></div>
+<div class="disc">
+<div class="seg" role="group" aria-label="Discount type"><button type="button" data-dtype="pct">%</button><button type="button" data-dtype="flat">$</button></div>
+<input id="discVal" inputmode="decimal" placeholder="0" aria-label="Discount amount">
+</div>
+<hr>
+<h3>Pay log</h3>
+<pre id="pay"></pre>
+<div class="copyrow"><button type="button" class="btn" data-copy="pay">Copy pay log</button><span class="copymsg" id="msg-pay" aria-live="polite"></span></div>
+<hr>
+<h3>Shopping list</h3>
+<pre id="list"></pre>
+<div class="copyrow"><button type="button" class="btn" data-copy="list">Copy list</button><span class="copymsg" id="msg-list" aria-live="polite"></span></div>
+</aside>
+</div>
+
+<script>
+/* ---------- Catalog ---------- */
+var OTHER = [
+ {id: "o001", g: "Body & Panels", s: "S", name: "Body Filler", imp: 22.8},
+ {id: "o002", g: "Body & Panels", s: "S", name: "Body Patch", imp: 49.2},
+ {id: "o003", g: "Body & Panels", s: "A", name: "Exterior Cosmetics", imp: 35.5},
+ {id: "o004", g: "Body & Panels", s: "S", name: "Fiberglass Sheet", imp: 93.0},
+ {id: "o005", g: "Body & Panels", s: "S", name: "Front Fender", imp: 162.6},
+ {id: "o006", g: "Body & Panels", s: "S", name: "Hood", imp: 220.8},
+ {id: "o007", g: "Body & Panels", s: "S", name: "Rear Fender", imp: 162.6},
+ {id: "o008", g: "Body & Panels", s: "S", name: "Trunk Lid", imp: 197.4},
+ {id: "o009", g: "Body & Panels", s: "A", name: "Vehicle Exhaust", imp: 61.5},
+ {id: "o165", g: "Body & Panels", s: "A", name: "Exhaust Manifold (sound change)", imp: 570.0},
+ {id: "o010", g: "Body & Panels", s: "A", name: "Vehicle Extra Part", imp: 470.0},
+ {id: "o011", g: "Body & Panels", s: "A", name: "Vehicle Extras", imp: 470.0},
+ {id: "o012", g: "Body & Panels", s: "A", name: "Vehicle Front Bumper", imp: 87.5},
+ {id: "o013", g: "Body & Panels", s: "A", name: "Vehicle Grille", imp: 64.0},
+ {id: "o014", g: "Body & Panels", s: "A", name: "Vehicle Rear Bumper", imp: 95.0},
+ {id: "o015", g: "Body & Panels", s: "A", name: "Vehicle Roof", imp: 68.5},
+ {id: "o016", g: "Body & Panels", s: "A", name: "Vehicle Skirts", imp: 47.5},
+ {id: "o017", g: "Body & Panels", s: "A", name: "Vehicle Spoiler", imp: 47.5},
+ {id: "o018", g: "Brakes", s: "A", name: "Brake Pads", imp: 143.0},
+ {id: "o019", g: "Brakes", s: "A", name: "Brake Replacement", imp: 148.0},
+ {id: "o020", g: "Brakes", s: "S", name: "Brake Rotor", imp: 151.2},
+ {id: "o021", g: "Brakes", s: "S", name: "Race Brake Pads", imp: 1513.2},
+ {id: "o022", g: "Brakes", s: "S", name: "Sport Brake Pads", imp: 756.6},
+ {id: "o023", g: "Brakes", s: "S", name: "Stock Brake Pads", imp: 174.6},
+ {id: "o024", g: "Brakes", s: "S", name: "Street Brake Pads", imp: 378.0},
+ {id: "o025", g: "Cooling", s: "A", name: "Battery Coolant", imp: 324.5},
+ {id: "o026", g: "Cooling", s: "A", name: "Race Radiator", imp: 1140.0},
+ {id: "o027", g: "Cooling", s: "A", name: "Sport Radiator", imp: 712.5},
+ {id: "o028", g: "Cooling", s: "A", name: "Street Radiator", imp: 427.5},
+ {id: "o029", g: "Drivetrain", s: "A", name: "4WD Conversion Kit", imp: 2850.0},
+ {id: "o030", g: "Drivetrain", s: "A", name: "AWD Conversion Kit", imp: 2612.5},
+ {id: "o031", g: "Drivetrain", s: "A", name: "Differential Re-Gear Kit", imp: 617.5},
+ {id: "o032", g: "Drivetrain", s: "A", name: "Drive Train Pump", imp: 124.5},
+ {id: "o033", g: "Drivetrain", s: "A", name: "Drivetrain Fluid", imp: 12.0},
+ {id: "o034", g: "Drivetrain", s: "A", name: "Drivetrain Part", imp: 308.5},
+ {id: "o035", g: "Drivetrain", s: "A", name: "FWD Conversion Kit", imp: 1425.0},
+ {id: "o036", g: "Drivetrain", s: "A", name: "RWD Conversion Kit", imp: 1425.0},
+ {id: "o037", g: "EV Components", s: "A", name: "EV Battery", imp: 3206.0},
+ {id: "o038", g: "EV Components", s: "A", name: "EV Drive Motor", imp: 6412.5},
+ {id: "o039", g: "EV Components", s: "A", name: "EV Power Inverter", imp: 1995.0},
+ {id: "o040", g: "EV Components", s: "A", name: "EV Traction Battery", imp: 3206.0},
+ {id: "o041", g: "Engine service", s: "A", name: "Air Filter", imp: 24.0},
+ {id: "o042", g: "Engine service", s: "S", name: "Copper Standard Spark Plug", imp: 11.4},
+ {id: "o043", g: "Engine service", s: "A", name: "Head Gasket Set", imp: 71.0},
+ {id: "o044", g: "Engine service", s: "S", name: "Iridium Spark Plug", imp: 34.8},
+ {id: "o045", g: "Engine service", s: "S", name: "Platinum Spark Plug", imp: 19.8},
+ {id: "o046", g: "Engine service", s: "A", name: "Spark Plugs", imp: 21.5},
+ {id: "o047", g: "Forced Induction & Nitrous", s: "A", name: "Anti-Lag System Kit", imp: 1662.5},
+ {id: "o048", g: "Forced Induction & Nitrous", s: "A", name: "Boost Controller", imp: 451.0},
+ {id: "o049", g: "Forced Induction & Nitrous", s: "A", name: "Large Centrifugal Supercharger", imp: 2565.0},
+ {id: "o050", g: "Forced Induction & Nitrous", s: "A", name: "Large Positive Displacement Supercharger", imp: 3230.0},
+ {id: "o051", g: "Forced Induction & Nitrous", s: "A", name: "Medium Centrifugal Supercharger", imp: 1710.0},
+ {id: "o052", g: "Forced Induction & Nitrous", s: "A", name: "Medium Positive Displacement Supercharger", imp: 2137.5},
+ {id: "o053", g: "Forced Induction & Nitrous", s: "A", name: "Nitrous Bottle (Refill)", imp: 308.5},
+ {id: "o054", g: "Forced Induction & Nitrous", s: "A", name: "Nitrous Kit - 100 Shot", imp: 1781.0},
+ {id: "o055", g: "Forced Induction & Nitrous", s: "A", name: "Nitrous Kit - 200 Shot", imp: 2612.5},
+ {id: "o056", g: "Forced Induction & Nitrous", s: "A", name: "Nitrous Kit - 300 Shot", imp: 3800.0},
+ {id: "o057", g: "Forced Induction & Nitrous", s: "A", name: "Nitrous Kit - 50 Shot", imp: 1187.5},
+ {id: "o058", g: "Forced Induction & Nitrous", s: "A", name: "Race Intercooler", imp: 1330.0},
+ {id: "o059", g: "Forced Induction & Nitrous", s: "A", name: "Small Centrifugal Supercharger", imp: 1045.0},
+ {id: "o060", g: "Forced Induction & Nitrous", s: "A", name: "Small Positive Displacement Supercharger", imp: 1330.0},
+ {id: "o061", g: "Forced Induction & Nitrous", s: "A", name: "Stock Intercooler", imp: 285.0},
+ {id: "o062", g: "Forced Induction & Nitrous", s: "A", name: "Street Intercooler", imp: 665.0},
+ {id: "o063", g: "Forced Induction & Nitrous", s: "A", name: "Turbocharger - Large Compressor / Large Turbine", imp: 2232.5},
+ {id: "o064", g: "Forced Induction & Nitrous", s: "A", name: "Turbocharger - Large Compressor / Medium Turbine", imp: 2066.0},
+ {id: "o065", g: "Forced Induction & Nitrous", s: "A", name: "Turbocharger - Large Compressor / Small Turbine", imp: 1900.0},
+ {id: "o066", g: "Forced Induction & Nitrous", s: "A", name: "Turbocharger - Medium Compressor / Large Turbine", imp: 1567.5},
+ {id: "o067", g: "Forced Induction & Nitrous", s: "A", name: "Turbocharger - Medium Compressor / Medium Turbine", imp: 1401.0},
+ {id: "o068", g: "Forced Induction & Nitrous", s: "A", name: "Turbocharger - Medium Compressor / Small Turbine", imp: 1235.0},
+ {id: "o069", g: "Forced Induction & Nitrous", s: "A", name: "Turbocharger - Small Compressor / Large Turbine", imp: 1045.0},
+ {id: "o070", g: "Forced Induction & Nitrous", s: "A", name: "Turbocharger - Small Compressor / Medium Turbine", imp: 878.5},
+ {id: "o071", g: "Forced Induction & Nitrous", s: "A", name: "Turbocharger - Small Compressor / Small Turbine", imp: 712.5},
+ {id: "o072", g: "Glass & Tint", s: "S", name: "Window Part", imp: 52.2},
+ {id: "o073", g: "Glass & Tint", s: "A", name: "Window Tint Kit", imp: 65.5},
+ {id: "o074", g: "Glass & Tint", s: "S", name: "glass", imp: 7.8},
+ {id: "o075", g: "Interior & Audio", s: "A", name: "Carplay Installer Tool", imp: 593.5},
+ {id: "o076", g: "Interior & Audio", s: "A", name: "Custom Vehicle Horn", imp: 11.5},
+ {id: "o077", g: "Interior & Audio", s: "A", name: "Internal Cosmetics", imp: 23.5},
+ {id: "o078", g: "Interior & Audio", s: "A", name: "Seat Cosmetics", imp: 104.5},
+ {id: "o079", g: "Interior & Audio", s: "A", name: "Subwoofer", imp: 213.5},
+ {id: "o080", g: "Lights", s: "S", name: "Taillight Assembly", imp: 81.0},
+ {id: "o081", g: "Lights", s: "A", name: "Underglow LEDS", imp: 118.5},
+ {id: "o082", g: "Lights", s: "A", name: "Xenon Headlights", imp: 138.0},
+ {id: "o083", g: "Paint & Livery", s: "A", name: "Customized Plates", imp: 46.0},
+ {id: "o084", g: "Paint & Livery", s: "A", name: "Livery Roll", imp: 35.5},
+ {id: "o085", g: "Paint & Livery", s: "A", name: "Vehicle Spray Can", imp: 33.5},
+ {id: "o086", g: "Engine service", s: "A", name: "Alternator", imp: 252.5},
+ {id: "o087", g: "Wheels & Tires", s: "S", name: "Base Tire", imp: 69.6},
+ {id: "o088", g: "Brakes", s: "A", name: "Brake Fluid", imp: 15.5},
+ {id: "o089", g: "Brakes", s: "S", name: "Brake Lines", imp: 104.4},
+ {id: "o090", g: "Engine service", s: "A", name: "Bushing Kit", imp: 104.5},
+ {id: "o091", g: "Engine service", s: "A", name: "Car Battery", imp: 166.0},
+ {id: "o092", g: "Engine service", s: "A", name: "Clutch Kit", imp: 902.5},
+ {id: "o093", g: "Fluids", s: "A", name: "Coolant", imp: 29.5},
+ {id: "o094", g: "Fluids", s: "A", name: "Differential Fluid", imp: 14.0},
+ {id: "o095", g: "Chassis", s: "A", name: "Differential Rebuild Kit", imp: 712.5},
+ {id: "o096", g: "Body & Panels", s: "S", name: "Door Assembly", imp: 186.0},
+ {id: "o097", g: "Engine service", s: "A", name: "Drive Belt", imp: 86.5},
+ {id: "o098", g: "Engine service", s: "A", name: "Duct Tape", imp: 7.0},
+ {id: "o099", g: "Engine service", s: "A", name: "Fuel Filter", imp: 15.0},
+ {id: "o100", g: "Engine service", s: "A", name: "Fuel Pump", imp: 153.5},
+ {id: "o101", g: "Engine service", s: "A", name: "MAF Sensor", imp: 90.0},
+ {id: "o102", g: "Fluids", s: "A", name: "Motor Oil (1 Qt)", imp: 15.5},
+ {id: "o103", g: "Engine service", s: "A", name: "O2 Sensor", imp: 66.5},
+ {id: "o104", g: "Engine service", s: "A", name: "Oil Filter", imp: 26.0},
+ {id: "o105", g: "Engine service", s: "A", name: "Oil Pump", imp: 180.5},
+ {id: "o106", g: "Engine service", s: "A", name: "Radiator", imp: 228.0},
+ {id: "o107", g: "Engine service", s: "A", name: "Starter Motor", imp: 199.5},
+ {id: "o108", g: "Chassis", s: "A", name: "Suspension Service Part", imp: 190.0},
+ {id: "o109", g: "Chassis", s: "A", name: "Suspension Springs", imp: 213.5},
+ {id: "o110", g: "Chassis", s: "A", name: "Sway Bar", imp: 228.0},
+ {id: "o111", g: "Engine service", s: "A", name: "Thermostat", imp: 45.0},
+ {id: "o112", g: "Engine service", s: "A", name: "Throttle Position Sensor", imp: 57.0},
+ {id: "o113", g: "Other", s: "A", name: "Timing Belt Kit", imp: 76.0},
+ {id: "o114", g: "Other", s: "A", name: "Timing Chain Kit", imp: 114.0},
+ {id: "o115", g: "Other", s: "A", name: "Timing Gears", imp: 199.5},
+ {id: "o116", g: "Engine service", s: "A", name: "Torque Converter", imp: 760.0},
+ {id: "o117", g: "Engine service", s: "A", name: "Transmission Rebuild Kit", imp: 1140.0},
+ {id: "o118", g: "Other", s: "A", name: "Vehicle alarm level 1", imp: 593.5},
+ {id: "o119", g: "Other", s: "A", name: "Vehicle alarm level 2", imp: 3800.0},
+ {id: "o120", g: "Other", s: "A", name: "Vehicle alarm level 3", imp: 7125.0},
+ {id: "o121", g: "Other", s: "A", name: "Vehicle alarm level 4", imp: 9500.0},
+ {id: "o122", g: "Engine service", s: "A", name: "Water Pump", imp: 147.0},
+ {id: "o123", g: "Body & Panels", s: "S", name: "Windshield", imp: 151.2},
+ {id: "o124", g: "Suspension", s: "A", name: "Off-Road Suspension", imp: 427.5},
+ {id: "o125", g: "Suspension", s: "A", name: "Race Suspension", imp: 712.5},
+ {id: "o126", g: "Suspension", s: "A", name: "Sport Suspension", imp: 356.0},
+ {id: "o127", g: "Suspension", s: "A", name: "Stock Suspension", imp: 142.5},
+ {id: "o128", g: "Transmission", s: "A", name: "Benefactor 722.6 / NAG1 Transmission (5-speed auto)", imp: 1425.0},
+ {id: "o129", g: "Transmission", s: "A", name: "Benefactor 7G-Drive Transmission (7-speed auto)", imp: 2090.0},
+ {id: "o130", g: "Transmission", s: "A", name: "Built Valve Body", imp: 1330.0},
+ {id: "o131", g: "Transmission", s: "A", name: "Bullworth T-5 Transmission (5-speed manual)", imp: 1330.0},
+ {id: "o132", g: "Transmission", s: "A", name: "Clutch", imp: 901.5},
+ {id: "o133", g: "Transmission", s: "A", name: "Declasse 3-Speed Transmission (3-speed manual)", imp: 807.5},
+ {id: "o134", g: "Transmission", s: "A", name: "Declasse 4L80-E Transmission (4-speed auto)", imp: 1235.0},
+ {id: "o135", g: "Transmission", s: "A", name: "Declasse 6L80 Transmission (6-speed auto)", imp: 1662.5},
+ {id: "o136", g: "Transmission", s: "A", name: "Declasse M22 Rock Crusher (4-speed manual)", imp: 1140.0},
+ {id: "o137", g: "Transmission", s: "A", name: "Declasse Powerslide Transmission (2-speed auto)", imp: 855.0},
+ {id: "o138", g: "Transmission", s: "A", name: "Declasse TH400 Transmission (3-speed auto)", imp: 950.0},
+ {id: "o139", g: "Transmission", s: "A", name: "Manual Gearbox", imp: 712.5},
+ {id: "o140", g: "Transmission", s: "A", name: "Pfister 7MT Transmission (7-speed manual)", imp: 2470.0},
+ {id: "o141", g: "Transmission", s: "A", name: "Pneumatic Shifter", imp: 1520.0},
+ {id: "o142", g: "Transmission", s: "A", name: "Race 10-Speed Sequential Transmission (manual)", imp: 5225.0},
+ {id: "o143", g: "Transmission", s: "A", name: "Race 8-Speed Sequential Transmission (manual)", imp: 3800.0},
+ {id: "o144", g: "Transmission", s: "A", name: "Race 9-Speed Sequential Transmission (manual)", imp: 4512.5},
+ {id: "o145", g: "Transmission", s: "A", name: "Tarmac TR-6060 Transmission (6-speed manual)", imp: 1710.0},
+ {id: "o146", g: "Fluids", s: "A", name: "Transmission Fluid (1 Qt)", imp: 16.5},
+ {id: "o147", g: "Transmission", s: "A", name: "Upgraded Clutch Packs", imp: 522.5},
+ {id: "o148", g: "Transmission", s: "A", name: "Upgraded Synchronizers", imp: 427.5},
+ {id: "o149", g: "Transmission", s: "A", name: "Vapid 10R80 Transmission (10-speed auto)", imp: 2945.0},
+ {id: "o150", g: "Transmission", s: "A", name: "Vintage 2-Speed Crash Box (2-speed manual)", imp: 712.5},
+ {id: "o151", g: "Transmission", s: "A", name: "Zancudo 8HP Transmission (8-speed auto)", imp: 2375.0},
+ {id: "o152", g: "Transmission", s: "A", name: "Zancudo 9HP Transmission (9-speed auto)", imp: 2660.0},
+ {id: "o153", g: "Wheels & Tires", s: "A", name: "Custom Wheel Rims", imp: 59.0},
+ {id: "o154", g: "Wheels & Tires", s: "S", name: "Drag Tire", imp: 523.8},
+ {id: "o155", g: "Wheels & Tires", s: "A", name: "Drift Smoke Tires", imp: 461.0},
+ {id: "o156", g: "Wheels & Tires", s: "S", name: "Drift Tire", imp: 349.2},
+ {id: "o157", g: "Wheels & Tires", s: "S", name: "Off-Road Tire", imp: 291.0},
+ {id: "o158", g: "Wheels & Tires", s: "A", name: "Slick Tires", imp: 285.0},
+ {id: "o159", g: "Wheels & Tires", s: "S", name: "Sport Tire", imp: 261.6},
+ {id: "o160", g: "Wheels & Tires", s: "S", name: "Stock Tire", imp: 87.0},
+ {id: "o161", g: "Wheels & Tires", s: "S", name: "Street Tire", imp: 145.2},
+ {id: "o162", g: "Wheels & Tires", s: "S", name: "Track Tire", imp: 465.6}
+];
+var OTHER_GROUPS = []; OTHER.forEach(function(o){ o.other = true; if (OTHER_GROUPS.indexOf(o.g) < 0) OTHER_GROUPS.push(o.g); });
+var STORE = {A:'Autoparts Store', S:'Scrapyard', O:'Shop tool'};
+var GROUPS = [['blk','Block'],['bot','Bottom end'],['top','Top end'],['wear','Wear parts'],['pa','Power adder'],['car','Car side'],['whl','Tyres, brakes, suspension'],['cus','Your own parts']];
+/* imp = the price used by the calculator (storefront price). null = not known. */
+var BASE = [
+ {id:'blk_v8',g:'blk',s:'A',name:'Billet Steel V8 Engine Block',imp:1377.5},
+ {id:'blk_v6',g:'blk',s:'A',name:'Billet Steel V6 Engine Block',imp:1116.0},
+ {id:'blk_f6',g:'blk',s:'A',name:'Billet Steel Flat 6 Engine Block',imp:1163.5},
+ {id:'blk_f4',g:'blk',s:'A',name:'Billet Steel Flat 4 Engine Block',imp:878.5},
+ {id:'blk_i4',g:'blk',s:'A',name:'Billet Steel Inline 4 Engine Block',imp:760.0},
+ {id:'blk_v12',g:'blk',s:'A',name:'Billet Steel V12 Engine Block',imp:1900.0},
+ {id:'crk_b',g:'bot',s:'A',name:'Billet Crankshaft',imp:2137.5},
+ {id:'crk_f',g:'bot',s:'A',name:'Forged Crankshaft',imp:570.0},
+ {id:'rod_b',g:'bot',s:'A',name:'H-Beam Billet Steel Connecting Rod',imp:175.5},
+ {id:'rod_f',g:'bot',s:'A',name:'H-Beam Forged Steel Connecting Rod',imp:90.0},
+ {id:'pis_b',g:'bot',s:'A',name:'Dished Billet Steel Piston',imp:171.0},
+ {id:'pis_f',g:'bot',s:'A',name:'Dished Forged Steel Piston',imp:90.0},
+ {id:'cam',g:'top',s:'A',name:'Street Perf Camshaft',imp:180.5},
+ {id:'head',g:'top',s:'A',name:'Ported & Polished Forged Steel Cylinder Head',imp:831.0},
+ {id:'gask',g:'top',s:'A',name:'Head Gasket Set',imp:71.0},
+ {id:'tim_c',g:'top',s:'A',name:'Timing Chain Kit',imp:114.0},
+ {id:'tim_g',g:'top',s:'A',name:'Timing Gears',imp:199.5},
+ {id:'tim_b',g:'top',s:'A',name:'Timing Belt Kit',imp:76.0},
+ {id:'spr_t',g:'top',s:'S',name:'Dual Titanium Valve Spring Set',imp:81.0},
+ {id:'spr_f',g:'top',s:'S',name:'Dual Forged Steel Valve Spring Set',imp:22.8},
+ {id:'tap',g:'top',s:'S',name:'Hydraulic Roller Tappet Set',imp:22.8},
+ {id:'ring',g:'wear',s:'S',name:'Moly-Coated Race Ring Pack',imp:93.0},
+ {id:'rodb',g:'wear',s:'S',name:'Bi-Metal Race Conrod Bearing',imp:43.2},
+ {id:'mainb',g:'wear',s:'S',name:'Bi-Metal Race Main Bearing',imp:49.2},
+ {id:'plug',g:'wear',s:'S',name:'Iridium Spark Plug',imp:34.8},
+ {id:'tur_mm',g:'pa',s:'A',name:'Turbocharger, Medium Compressor / Medium Turbine',imp:1401.0},
+ {id:'e001',g:'blk',s:'A',name:"Billet Aluminum Flat 2 Engine Block",imp:1116.0},
+ {id:'e002',g:'blk',s:'A',name:"Billet Aluminum Flat 4 Engine Block",imp:1591.0},
+ {id:'e003',g:'blk',s:'A',name:"Billet Aluminum Flat 6 Engine Block",imp:2090.0},
+ {id:'e004',g:'blk',s:'A',name:"Billet Aluminum Flat 8 Engine Block",imp:2588.5},
+ {id:'e005',g:'blk',s:'A',name:"Billet Aluminum Inline 3 Engine Block",imp:1187.5},
+ {id:'e006',g:'blk',s:'A',name:"Billet Aluminum Inline 4 Engine Block",imp:1377.5},
+ {id:'e007',g:'blk',s:'A',name:"Billet Aluminum Inline 5 Engine Block",imp:1615.0},
+ {id:'e008',g:'blk',s:'A',name:"Billet Aluminum Inline 6 Engine Block",imp:1805.0},
+ {id:'e009',g:'blk',s:'A',name:"Billet Aluminum Inline 8 Engine Block",imp:2232.5},
+ {id:'e010',g:'blk',s:'A',name:"Billet Aluminum L4 Engine Block",imp:1377.5},
+ {id:'e011',g:'blk',s:'A',name:"Billet Aluminum Single Piston Engine Block",imp:760.0},
+ {id:'e012',g:'blk',s:'A',name:"Billet Aluminum V-Twin Engine Block",imp:1068.5},
+ {id:'e013',g:'blk',s:'A',name:"Billet Aluminum V10 Engine Block",imp:2945.0},
+ {id:'e014',g:'blk',s:'A',name:"Billet Aluminum V12 Engine Block",imp:3420.0},
+ {id:'e015',g:'blk',s:'A',name:"Billet Aluminum V16 Engine Block",imp:4346.0},
+ {id:'e016',g:'blk',s:'A',name:"Billet Aluminum V4 Engine Block",imp:1520.0},
+ {id:'e017',g:'blk',s:'A',name:"Billet Aluminum V6 Engine Block",imp:1995.0},
+ {id:'e018',g:'blk',s:'A',name:"Billet Aluminum V8 Engine Block",imp:2470.0},
+ {id:'e019',g:'blk',s:'A',name:"Billet Aluminum W12 Engine Block",imp:4180.0},
+ {id:'e020',g:'blk',s:'A',name:"Billet Aluminum W16 Engine Block",imp:5320.0},
+ {id:'e021',g:'blk',s:'A',name:"Billet Aluminum W18 Engine Block",imp:5937.5},
+ {id:'e022',g:'blk',s:'A',name:"Billet Aluminum W6 Engine Block",imp:2446.0},
+ {id:'e023',g:'blk',s:'A',name:"Billet Aluminum W8 Engine Block",imp:3040.0},
+ {id:'e024',g:'blk',s:'A',name:"Billet Steel Flat 2 Engine Block",imp:617.5},
+ {id:'e025',g:'blk',s:'A',name:"Billet Steel Flat 8 Engine Block",imp:1425.0},
+ {id:'e026',g:'blk',s:'A',name:"Billet Steel Inline 3 Engine Block",imp:665.0},
+ {id:'e027',g:'blk',s:'A',name:"Billet Steel Inline 5 Engine Block",imp:902.5},
+ {id:'e028',g:'blk',s:'A',name:"Billet Steel Inline 6 Engine Block",imp:997.5},
+ {id:'e029',g:'blk',s:'A',name:"Billet Steel Inline 8 Engine Block",imp:1235.0},
+ {id:'e030',g:'blk',s:'A',name:"Billet Steel L4 Engine Block",imp:760.0},
+ {id:'e031',g:'blk',s:'A',name:"Billet Steel Single Piston Engine Block",imp:418.0},
+ {id:'e032',g:'blk',s:'A',name:"Billet Steel V-Twin Engine Block",imp:593.5},
+ {id:'e033',g:'blk',s:'A',name:"Billet Steel V10 Engine Block",imp:1638.5},
+ {id:'e034',g:'blk',s:'A',name:"Billet Steel V16 Engine Block",imp:2422.5},
+ {id:'e035',g:'blk',s:'A',name:"Billet Steel V4 Engine Block",imp:855.0},
+ {id:'e036',g:'blk',s:'A',name:"Billet Steel W12 Engine Block",imp:2327.5},
+ {id:'e037',g:'blk',s:'A',name:"Billet Steel W16 Engine Block",imp:2968.5},
+ {id:'e038',g:'blk',s:'A',name:"Billet Steel W18 Engine Block",imp:3277.5},
+ {id:'e039',g:'blk',s:'A',name:"Billet Steel W6 Engine Block",imp:1353.5},
+ {id:'e040',g:'blk',s:'A',name:"Billet Steel W8 Engine Block",imp:1686.0},
+ {id:'e041',g:'blk',s:'S',name:"Cast Aluminum Flat 2 Engine Block",imp:418.8},
+ {id:'e042',g:'blk',s:'S',name:"Cast Aluminum Flat 4 Engine Block",imp:610.8},
+ {id:'e043',g:'blk',s:'S',name:"Cast Aluminum Flat 6 Engine Block",imp:785.4},
+ {id:'e044',g:'blk',s:'S',name:"Cast Aluminum Flat 8 Engine Block",imp:989.4},
+ {id:'e045',g:'blk',s:'S',name:"Cast Aluminum Inline 3 Engine Block",imp:447.6},
+ {id:'e046',g:'blk',s:'S',name:"Cast Aluminum Inline 4 Engine Block",imp:529.2},
+ {id:'e047',g:'blk',s:'S',name:"Cast Aluminum Inline 5 Engine Block",imp:610.8},
+ {id:'e048',g:'blk',s:'S',name:"Cast Aluminum Inline 6 Engine Block",imp:698.4},
+ {id:'e049',g:'blk',s:'S',name:"Cast Aluminum Inline 8 Engine Block",imp:843.6},
+ {id:'e050',g:'blk',s:'S',name:"Cast Aluminum L4 Engine Block",imp:529.2},
+ {id:'e051',g:'blk',s:'S',name:"Cast Aluminum Single Piston Engine Block",imp:285.0},
+ {id:'e052',g:'blk',s:'S',name:"Cast Aluminum V-Twin Engine Block",imp:401.4},
+ {id:'e053',g:'blk',s:'S',name:"Cast Aluminum V10 Engine Block",imp:1105.8},
+ {id:'e054',g:'blk',s:'S',name:"Cast Aluminum V12 Engine Block",imp:1309.2},
+ {id:'e055',g:'blk',s:'S',name:"Cast Aluminum V16 Engine Block",imp:1658.4},
+ {id:'e056',g:'blk',s:'S',name:"Cast Aluminum V4 Engine Block",imp:582.0},
+ {id:'e057',g:'blk',s:'S',name:"Cast Aluminum V6 Engine Block",imp:756.6},
+ {id:'e058',g:'blk',s:'S',name:"Cast Aluminum V8 Engine Block",imp:931.2},
+ {id:'e059',g:'blk',s:'S',name:"Cast Aluminum W12 Engine Block",imp:1600.2},
+ {id:'e060',g:'blk',s:'S',name:"Cast Aluminum W16 Engine Block",imp:2037.0},
+ {id:'e061',g:'blk',s:'S',name:"Cast Aluminum W18 Engine Block",imp:2240.4},
+ {id:'e062',g:'blk',s:'S',name:"Cast Aluminum W6 Engine Block",imp:931.2},
+ {id:'e063',g:'blk',s:'S',name:"Cast Aluminum W8 Engine Block",imp:1164.0},
+ {id:'e064',g:'blk',s:'S',name:"Cast Iron Flat 2 Engine Block",imp:302.4},
+ {id:'e065',g:'blk',s:'S',name:"Cast Iron Flat 4 Engine Block",imp:436.2},
+ {id:'e066',g:'blk',s:'S',name:"Cast Iron Flat 6 Engine Block",imp:570.0},
+ {id:'e067',g:'blk',s:'S',name:"Cast Iron Flat 8 Engine Block",imp:698.4},
+ {id:'e068',g:'blk',s:'S',name:"Cast Iron Inline 3 Engine Block",imp:319.8},
+ {id:'e069',g:'blk',s:'S',name:"Cast Iron Inline 4 Engine Block",imp:378.0},
+ {id:'e070',g:'blk',s:'S',name:"Cast Iron Inline 5 Engine Block",imp:436.2},
+ {id:'e071',g:'blk',s:'S',name:"Cast Iron Inline 6 Engine Block",imp:494.4},
+ {id:'e072',g:'blk',s:'S',name:"Cast Iron Inline 8 Engine Block",imp:610.8},
+ {id:'e073',g:'blk',s:'S',name:"Cast Iron L4 Engine Block",imp:378.0},
+ {id:'e074',g:'blk',s:'S',name:"Cast Iron Single Piston Engine Block",imp:203.4},
+ {id:'e075',g:'blk',s:'S',name:"Cast Iron V-Twin Engine Block",imp:291.0},
+ {id:'e076',g:'blk',s:'S',name:"Cast Iron V10 Engine Block",imp:814.8},
+ {id:'e077',g:'blk',s:'S',name:"Cast Iron V12 Engine Block",imp:931.2},
+ {id:'e078',g:'blk',s:'S',name:"Cast Iron V16 Engine Block",imp:1192.8},
+ {id:'e079',g:'blk',s:'S',name:"Cast Iron V4 Engine Block",imp:418.8},
+ {id:'e080',g:'blk',s:'S',name:"Cast Iron V6 Engine Block",imp:546.6},
+ {id:'e081',g:'blk',s:'S',name:"Cast Iron V8 Engine Block",imp:669.0},
+ {id:'e082',g:'blk',s:'S',name:"Cast Iron W12 Engine Block",imp:1134.6},
+ {id:'e083',g:'blk',s:'S',name:"Cast Iron W16 Engine Block",imp:1455.0},
+ {id:'e084',g:'blk',s:'S',name:"Cast Iron W18 Engine Block",imp:1600.2},
+ {id:'e085',g:'blk',s:'S',name:"Cast Iron W6 Engine Block",imp:669.0},
+ {id:'e086',g:'blk',s:'S',name:"Cast Iron W8 Engine Block",imp:814.8},
+ {id:'e087',g:'blk',s:'A',name:"Compacted Graphite Iron Flat 2 Engine Block",imp:432.0},
+ {id:'e088',g:'blk',s:'A',name:"Compacted Graphite Iron Flat 4 Engine Block",imp:617.5},
+ {id:'e089',g:'blk',s:'A',name:"Compacted Graphite Iron Flat 6 Engine Block",imp:807.5},
+ {id:'e090',g:'blk',s:'A',name:"Compacted Graphite Iron Flat 8 Engine Block",imp:997.5},
+ {id:'e091',g:'blk',s:'A',name:"Compacted Graphite Iron Inline 3 Engine Block",imp:456.0},
+ {id:'e092',g:'blk',s:'A',name:"Compacted Graphite Iron Inline 4 Engine Block",imp:546.0},
+ {id:'e093',g:'blk',s:'A',name:"Compacted Graphite Iron Inline 5 Engine Block",imp:617.5},
+ {id:'e094',g:'blk',s:'A',name:"Compacted Graphite Iron Inline 6 Engine Block",imp:712.5},
+ {id:'e095',g:'blk',s:'A',name:"Compacted Graphite Iron Inline 8 Engine Block",imp:878.5},
+ {id:'e096',g:'blk',s:'A',name:"Compacted Graphite Iron L4 Engine Block",imp:546.0},
+ {id:'e097',g:'blk',s:'A',name:"Compacted Graphite Iron Single Piston Engine Block",imp:289.5},
+ {id:'e098',g:'blk',s:'A',name:"Compacted Graphite Iron V-Twin Engine Block",imp:413.0},
+ {id:'e099',g:'blk',s:'A',name:"Compacted Graphite Iron V10 Engine Block",imp:1140.0},
+ {id:'e100',g:'blk',s:'A',name:"Compacted Graphite Iron V12 Engine Block",imp:1330.0},
+ {id:'e101',g:'blk',s:'A',name:"Compacted Graphite Iron V16 Engine Block",imp:1686.0},
+ {id:'e102',g:'blk',s:'A',name:"Compacted Graphite Iron V4 Engine Block",imp:593.5},
+ {id:'e103',g:'blk',s:'A',name:"Compacted Graphite Iron V6 Engine Block",imp:783.5},
+ {id:'e104',g:'blk',s:'A',name:"Compacted Graphite Iron V8 Engine Block",imp:950.0},
+ {id:'e105',g:'blk',s:'A',name:"Compacted Graphite Iron W12 Engine Block",imp:1638.5},
+ {id:'e106',g:'blk',s:'A',name:"Compacted Graphite Iron W16 Engine Block",imp:2066.0},
+ {id:'e107',g:'blk',s:'A',name:"Compacted Graphite Iron W18 Engine Block",imp:2303.5},
+ {id:'e108',g:'blk',s:'A',name:"Compacted Graphite Iron W6 Engine Block",imp:950.0},
+ {id:'e109',g:'blk',s:'A',name:"Compacted Graphite Iron W8 Engine Block",imp:1187.5},
+ {id:'e110',g:'blk',s:'A',name:"Magnesium Alloy Flat 2 Engine Block",imp:1235.0},
+ {id:'e111',g:'blk',s:'A',name:"Magnesium Alloy Flat 4 Engine Block",imp:1781.0},
+ {id:'e112',g:'blk',s:'A',name:"Magnesium Alloy Flat 6 Engine Block",imp:2327.5},
+ {id:'e113',g:'blk',s:'A',name:"Magnesium Alloy Flat 8 Engine Block",imp:2873.5},
+ {id:'e114',g:'blk',s:'A',name:"Magnesium Alloy Inline 3 Engine Block",imp:1306.0},
+ {id:'e115',g:'blk',s:'A',name:"Magnesium Alloy Inline 4 Engine Block",imp:1543.5},
+ {id:'e116',g:'blk',s:'A',name:"Magnesium Alloy Inline 5 Engine Block",imp:1781.0},
+ {id:'e117',g:'blk',s:'A',name:"Magnesium Alloy Inline 6 Engine Block",imp:2018.5},
+ {id:'e118',g:'blk',s:'A',name:"Magnesium Alloy Inline 8 Engine Block",imp:2493.5},
+ {id:'e119',g:'blk',s:'A',name:"Magnesium Alloy L4 Engine Block",imp:1543.5},
+ {id:'e120',g:'blk',s:'A',name:"Magnesium Alloy Single Piston Engine Block",imp:831.0},
+ {id:'e121',g:'blk',s:'A',name:"Magnesium Alloy V-Twin Engine Block",imp:1187.5},
+ {id:'e122',g:'blk',s:'A',name:"Magnesium Alloy V10 Engine Block",imp:3277.5},
+ {id:'e123',g:'blk',s:'A',name:"Magnesium Alloy V12 Engine Block",imp:3800.0},
+ {id:'e124',g:'blk',s:'A',name:"Magnesium Alloy V16 Engine Block",imp:4845.0},
+ {id:'e125',g:'blk',s:'A',name:"Magnesium Alloy V4 Engine Block",imp:1710.0},
+ {id:'e126',g:'blk',s:'A',name:"Magnesium Alloy V6 Engine Block",imp:2232.5},
+ {id:'e127',g:'blk',s:'A',name:"Magnesium Alloy V8 Engine Block",imp:2755.0},
+ {id:'e128',g:'blk',s:'A',name:"Magnesium Alloy W12 Engine Block",imp:4655.0},
+ {id:'e129',g:'blk',s:'A',name:"Magnesium Alloy W16 Engine Block",imp:5937.5},
+ {id:'e130',g:'blk',s:'A',name:"Magnesium Alloy W18 Engine Block",imp:6555.0},
+ {id:'e131',g:'blk',s:'A',name:"Magnesium Alloy W6 Engine Block",imp:2731.0},
+ {id:'e132',g:'blk',s:'A',name:"Magnesium Alloy W8 Engine Block",imp:3372.5},
+ {id:'e133',g:'blk',s:'A',name:"Billet Aluminum Four Rotor Rotor Housing",imp:4940.0},
+ {id:'e134',g:'blk',s:'A',name:"Billet Aluminum Single Rotor Rotor Housing",imp:2042.5},
+ {id:'e135',g:'blk',s:'A',name:"Billet Aluminum Three Rotor Rotor Housing",imp:3942.5},
+ {id:'e136',g:'blk',s:'A',name:"Billet Aluminum Twin Rotor Rotor Housing",imp:2992.5},
+ {id:'e137',g:'blk',s:'A',name:"Billet Steel Four Rotor Rotor Housing",imp:2731.0},
+ {id:'e138',g:'blk',s:'A',name:"Billet Steel Single Rotor Rotor Housing",imp:1140.0},
+ {id:'e139',g:'blk',s:'A',name:"Billet Steel Three Rotor Rotor Housing",imp:2185.0},
+ {id:'e140',g:'blk',s:'A',name:"Billet Steel Twin Rotor Rotor Housing",imp:1662.5},
+ {id:'e141',g:'blk',s:'S',name:"Cast Aluminum Four Rotor Rotor Housing",imp:1862.4},
+ {id:'e142',g:'blk',s:'S',name:"Cast Aluminum Single Rotor Rotor Housing",imp:785.4},
+ {id:'e143',g:'blk',s:'S',name:"Cast Aluminum Three Rotor Rotor Housing",imp:1513.2},
+ {id:'e144',g:'blk',s:'S',name:"Cast Aluminum Twin Rotor Rotor Housing",imp:1134.6},
+ {id:'e145',g:'blk',s:'S',name:"Cast Iron Four Rotor Rotor Housing",imp:1338.6},
+ {id:'e146',g:'blk',s:'S',name:"Cast Iron Single Rotor Rotor Housing",imp:552.6},
+ {id:'e147',g:'blk',s:'S',name:"Cast Iron Three Rotor Rotor Housing",imp:1076.4},
+ {id:'e148',g:'blk',s:'S',name:"Cast Iron Twin Rotor Rotor Housing",imp:814.8},
+ {id:'e149',g:'blk',s:'A',name:"Compacted Graphite Iron Four Rotor Rotor Housing",imp:1900.0},
+ {id:'e150',g:'blk',s:'A',name:"Compacted Graphite Iron Single Rotor Rotor Housing",imp:783.5},
+ {id:'e151',g:'blk',s:'A',name:"Compacted Graphite Iron Three Rotor Rotor Housing",imp:1543.5},
+ {id:'e152',g:'blk',s:'A',name:"Compacted Graphite Iron Twin Rotor Rotor Housing",imp:1163.5},
+ {id:'e153',g:'blk',s:'A',name:"Magnesium Alloy Four Rotor Rotor Housing",imp:5462.5},
+ {id:'e154',g:'blk',s:'A',name:"Magnesium Alloy Single Rotor Rotor Housing",imp:2256.0},
+ {id:'e155',g:'blk',s:'A',name:"Magnesium Alloy Three Rotor Rotor Housing",imp:4393.5},
+ {id:'e156',g:'blk',s:'A',name:"Magnesium Alloy Twin Rotor Rotor Housing",imp:3325.0},
+ {id:'e157',g:'bot',s:'S',name:"Cast Crankshaft",imp:261.6},
+ {id:'e158',g:'bot',s:'A',name:"H-Beam Billet Aluminum Connecting Rod",imp:218.5},
+ {id:'e159',g:'bot',s:'S',name:"H-Beam Cast Aluminum Connecting Rod",imp:63.6},
+ {id:'e160',g:'bot',s:'S',name:"H-Beam Cast Iron Connecting Rod",imp:40.2},
+ {id:'e161',g:'bot',s:'S',name:"H-Beam Cast Steel Connecting Rod",imp:58.2},
+ {id:'e162',g:'bot',s:'A',name:"H-Beam Forged Aluminum Connecting Rod",imp:123.5},
+ {id:'e163',g:'bot',s:'A',name:"H-Beam Powder Metal Connecting Rod",imp:71.0},
+ {id:'e164',g:'bot',s:'A',name:"H-Beam Titanium Connecting Rod",imp:408.5},
+ {id:'e165',g:'bot',s:'A',name:"I-Beam Billet Aluminum Connecting Rod",imp:190.0},
+ {id:'e166',g:'bot',s:'A',name:"I-Beam Billet Steel Connecting Rod",imp:152.0},
+ {id:'e167',g:'bot',s:'S',name:"I-Beam Cast Aluminum Connecting Rod",imp:55.2},
+ {id:'e168',g:'bot',s:'S',name:"I-Beam Cast Iron Connecting Rod",imp:34.8},
+ {id:'e169',g:'bot',s:'S',name:"I-Beam Cast Steel Connecting Rod",imp:49.2},
+ {id:'e170',g:'bot',s:'A',name:"I-Beam Forged Aluminum Connecting Rod",imp:109.0},
+ {id:'e171',g:'bot',s:'A',name:"I-Beam Forged Steel Connecting Rod",imp:76.0},
+ {id:'e172',g:'bot',s:'A',name:"I-Beam Powder Metal Connecting Rod",imp:61.5},
+ {id:'e173',g:'bot',s:'A',name:"I-Beam Titanium Connecting Rod",imp:356.0},
+ {id:'e174',g:'bot',s:'A',name:"X-Beam Billet Aluminum Connecting Rod",imp:247.0},
+ {id:'e175',g:'bot',s:'A',name:"X-Beam Billet Steel Connecting Rod",imp:199.5},
+ {id:'e176',g:'bot',s:'S',name:"X-Beam Cast Aluminum Connecting Rod",imp:69.6},
+ {id:'e177',g:'bot',s:'S',name:"X-Beam Cast Iron Connecting Rod",imp:46.2},
+ {id:'e178',g:'bot',s:'S',name:"X-Beam Cast Steel Connecting Rod",imp:63.6},
+ {id:'e179',g:'bot',s:'A',name:"X-Beam Forged Aluminum Connecting Rod",imp:142.5},
+ {id:'e180',g:'bot',s:'A',name:"X-Beam Forged Steel Connecting Rod",imp:99.5},
+ {id:'e181',g:'bot',s:'A',name:"X-Beam Powder Metal Connecting Rod",imp:80.5},
+ {id:'e182',g:'bot',s:'A',name:"X-Beam Titanium Connecting Rod",imp:465.5},
+ {id:'e183',g:'bot',s:'A',name:"Dished Billet Aluminum Piston",imp:209.0},
+ {id:'e184',g:'bot',s:'S',name:"Dished Cast Aluminum Piston",imp:69.6},
+ {id:'e185',g:'bot',s:'S',name:"Dished Cast Iron Piston",imp:43.2},
+ {id:'e186',g:'bot',s:'S',name:"Dished Cast Steel Piston",imp:58.2},
+ {id:'e187',g:'bot',s:'A',name:"Dished Forged Aluminum Piston",imp:128.0},
+ {id:'e188',g:'bot',s:'A',name:"Dished Powder Metal Piston",imp:76.0},
+ {id:'e189',g:'bot',s:'A',name:"Dished Titanium Piston",imp:399.0},
+ {id:'e190',g:'bot',s:'A',name:"Domed Billet Aluminum Piston",imp:218.5},
+ {id:'e191',g:'bot',s:'A',name:"Domed Billet Steel Piston",imp:175.5},
+ {id:'e192',g:'bot',s:'S',name:"Domed Cast Aluminum Piston",imp:69.6},
+ {id:'e193',g:'bot',s:'S',name:"Domed Cast Iron Piston",imp:43.2},
+ {id:'e194',g:'bot',s:'S',name:"Domed Cast Steel Piston",imp:58.2},
+ {id:'e195',g:'bot',s:'A',name:"Domed Forged Aluminum Piston",imp:137.5},
+ {id:'e196',g:'bot',s:'A',name:"Domed Forged Steel Piston",imp:95.0},
+ {id:'e197',g:'bot',s:'A',name:"Domed Powder Metal Piston",imp:76.0},
+ {id:'e198',g:'bot',s:'A',name:"Domed Titanium Piston",imp:418.0},
+ {id:'e199',g:'bot',s:'A',name:"Flat Top Billet Aluminum Piston",imp:199.5},
+ {id:'e200',g:'bot',s:'A',name:"Flat Top Billet Steel Piston",imp:161.5},
+ {id:'e201',g:'bot',s:'S',name:"Flat Top Cast Aluminum Piston",imp:63.6},
+ {id:'e202',g:'bot',s:'S',name:"Flat Top Cast Iron Piston",imp:40.2},
+ {id:'e203',g:'bot',s:'S',name:"Flat Top Cast Steel Piston",imp:55.2},
+ {id:'e204',g:'bot',s:'A',name:"Flat Top Forged Aluminum Piston",imp:123.5},
+ {id:'e205',g:'bot',s:'A',name:"Flat Top Forged Steel Piston",imp:85.5},
+ {id:'e206',g:'bot',s:'A',name:"Flat Top Powder Metal Piston",imp:71.0},
+ {id:'e207',g:'bot',s:'A',name:"Flat Top Titanium Piston",imp:380.0},
+ {id:'e208',g:'top',s:'A',name:"Performance Camshaft",imp:261.0},
+ {id:'e209',g:'top',s:'A',name:"Race Camshaft",imp:760.0},
+ {id:'e210',g:'top',s:'A',name:"Stock/Mild Camshaft",imp:71.0},
+ {id:'e211',g:'top',s:'A',name:"Torque/Tow Camshaft",imp:152.0},
+ {id:'e212',g:'top',s:'S',name:"Factory Cast Aluminum Cylinder Head",imp:407.4},
+ {id:'e213',g:'top',s:'S',name:"Factory Cast Iron Cylinder Head",imp:291.0},
+ {id:'e214',g:'top',s:'S',name:"Factory Cast Steel Cylinder Head",imp:349.2},
+ {id:'e215',g:'top',s:'A',name:"Factory Forged Aluminum Cylinder Head",imp:855.0},
+ {id:'e216',g:'top',s:'A',name:"Factory Forged Steel Cylinder Head",imp:522.5},
+ {id:'e217',g:'top',s:'A',name:"Ported & Polished Cast Aluminum Cylinder Head",imp:522.5},
+ {id:'e218',g:'top',s:'A',name:"Ported & Polished Cast Iron Cylinder Head",imp:380.0},
+ {id:'e219',g:'top',s:'A',name:"Ported & Polished Cast Steel Cylinder Head",imp:456.0},
+ {id:'e220',g:'top',s:'A',name:"Ported & Polished Forged Aluminum Cylinder Head",imp:1377.5},
+ {id:'e221',g:'top',s:'S',name:"Beehive Billet Steel Valve Spring Set",imp:34.8},
+ {id:'e222',g:'top',s:'S',name:"Beehive Cast Steel Valve Spring Set",imp:14.4},
+ {id:'e223',g:'top',s:'S',name:"Beehive Forged Steel Valve Spring Set",imp:19.8},
+ {id:'e224',g:'top',s:'S',name:"Beehive Titanium Valve Spring Set",imp:63.6},
+ {id:'e225',g:'top',s:'S',name:"Conical Billet Steel Valve Spring Set",imp:28.8},
+ {id:'e226',g:'top',s:'S',name:"Conical Cast Steel Valve Spring Set",imp:11.4},
+ {id:'e227',g:'top',s:'S',name:"Conical Forged Steel Valve Spring Set",imp:17.4},
+ {id:'e228',g:'top',s:'S',name:"Conical Titanium Valve Spring Set",imp:52.2},
+ {id:'e229',g:'top',s:'S',name:"Dual Billet Steel Valve Spring Set",imp:43.2},
+ {id:'e230',g:'top',s:'S',name:"Dual Cast Steel Valve Spring Set",imp:17.4},
+ {id:'e231',g:'top',s:'S',name:"Hydraulic Flat Tappet Set",imp:14.4},
+ {id:'e232',g:'top',s:'S',name:"Solid Flat Tappet Set",imp:11.4},
+ {id:'e233',g:'top',s:'S',name:"Solid Roller Tappet Set",imp:28.8},
+ {id:'e235',g:'wear',s:'S',name:"Cast Iron (Standard) Ring Pack",imp:14.4},
+ {id:'e236',g:'wear',s:'S',name:"Steel Performance Ring Pack",imp:28.8},
+ {id:'e237',g:'wear',s:'S',name:"Aluminum-Tin Conrod Bearing",imp:19.8},
+ {id:'e238',g:'wear',s:'S',name:"Tri-Metal Conrod Bearing",imp:11.4},
+ {id:'e239',g:'wear',s:'S',name:"Aluminum-Tin Main Bearing",imp:22.8},
+ {id:'e240',g:'wear',s:'S',name:"Tri-Metal Main Bearing",imp:14.4},
+ {id:'e241',g:'wear',s:'A',name:"Apex Seals",imp:85.5}
+];
+/* Engine slots: each is a dropdown of parts. cyl = quantity follows cylinder count. */
+var SLOTS = [
+ {id:'blk',g:'blk',label:'Engine block',parts:['e001','e002','e003','e004','e005','e006','e007','e008','e009','e010','e011','e012','e013','e014','e015','e016','e017','e018','e019','e020','e021','e022','e023','e024','blk_f4','blk_f6','e025','e026','blk_i4','e027','e028','e029','e030','e031','e032','e033','blk_v12','e034','e035','blk_v6','blk_v8','e036','e037','e038','e039','e040','e041','e042','e043','e044','e045','e046','e047','e048','e049','e050','e051','e052','e053','e054','e055','e056','e057','e058','e059','e060','e061','e062','e063','e064','e065','e066','e067','e068','e069','e070','e071','e072','e073','e074','e075','e076','e077','e078','e079','e080','e081','e082','e083','e084','e085','e086','e087','e088','e089','e090','e091','e092','e093','e094','e095','e096','e097','e098','e099','e100','e101','e102','e103','e104','e105','e106','e107','e108','e109','e110','e111','e112','e113','e114','e115','e116','e117','e118','e119','e120','e121','e122','e123','e124','e125','e126','e127','e128','e129','e130','e131','e132','e133','e134','e135','e136','e137','e138','e139','e140','e141','e142','e143','e144','e145','e146','e147','e148','e149','e150','e151','e152','e153','e154','e155','e156']},
+ {id:'crk',g:'bot',label:'Crankshaft',parts:['crk_b','e157','crk_f'],hint:'Weakest of crank, rods, pistons sets the boost limit'},
+ {id:'rod',g:'bot',label:'Connecting rods',parts:['e158','rod_b','e159','e160','e161','e162','rod_f','e163','e164','e165','e166','e167','e168','e169','e170','e171','e172','e173','e174','e175','e176','e177','e178','e179','e180','e181','e182'],cyl:1,hint:'One per cylinder'},
+ {id:'pis',g:'bot',label:'Pistons',parts:['e183','pis_b','e184','e185','e186','e187','pis_f','e188','e189','e190','e191','e192','e193','e194','e195','e196','e197','e198','e199','e200','e201','e202','e203','e204','e205','e206','e207'],cyl:1,hint:'One per cylinder'},
+ {id:'cam',g:'top',label:'Camshafts',parts:['e208','e209','e210','cam','e211']},
+ {id:'head',g:'top',label:'Cylinder heads',parts:['e212','e213','e214','e215','e216','e217','e218','e219','e220','head']},
+ {id:'gask',g:'top',label:'Head gasket',parts:['gask']},
+ {id:'tim',g:'top',label:'Timing kit',parts:['tim_c','tim_g','tim_b'],hint:'Must match the block timing'},
+ {id:'spr',g:'top',label:'Valve springs',parts:['e221','e222','e223','e224','e225','e226','e227','e228','e229','e230','spr_f','spr_t'],hint:'Set by block and valve train'},
+ {id:'tap',g:'top',label:'Tappets',parts:['e231','tap','e232','e233']},
+ {id:'ring',g:'wear',label:'Piston rings',parts:['e235','ring','e236'],cyl:1},
+ {id:'rodb',g:'wear',label:'Rod bearings',parts:['e237','rodb','e238'],cyl:1},
+ {id:'mainb',g:'wear',label:'Main bearings',parts:['e239','mainb','e240']},
+ {id:'apex',g:'wear',label:'Apex seals',parts:['e241'],hint:'Rotary engines only'},
+ {id:'plug',g:'wear',label:'Spark plugs',parts:['o042','plug','o045','o046'],cyl:1},
+ {id:'pa',g:'pa',label:'Turbo or supercharger',parts:['o049','o050','o051','o052','o059','o060','o063','o064','o065','o066','tur_mm','o068','o069','o070','o071']}
+];
+/* Per block: cylinders, mains, DOHC cams, heads. Tappets and springs = 4 per cylinder DOHC, 2 per cylinder OHV. */
+var BLOCKINFO = {
+ e001:{cyl:2,mains:3,cams:4,heads:2},
+ e002:{cyl:4,mains:5,cams:4,heads:2},
+ e003:{cyl:6,mains:4,cams:4,heads:2},
+ e004:{cyl:8,mains:5,cams:4,heads:2},
+ e005:{cyl:3,mains:4,cams:2,heads:1},
+ e006:{cyl:4,mains:5,cams:2,heads:1},
+ e007:{cyl:5,mains:6,cams:2,heads:1},
+ e008:{cyl:6,mains:7,cams:2,heads:1},
+ e009:{cyl:8,mains:9,cams:2,heads:1},
+ e010:{cyl:4,mains:5,cams:2,heads:1},
+ e011:{cyl:1,mains:2,cams:2,heads:1},
+ e012:{cyl:2,mains:2,cams:4,heads:2},
+ e013:{cyl:10,mains:6,cams:4,heads:2},
+ e014:{cyl:12,mains:7,cams:4,heads:2},
+ e015:{cyl:16,mains:9,cams:4,heads:2},
+ e016:{cyl:4,mains:3,cams:4,heads:2},
+ e017:{cyl:6,mains:4,cams:4,heads:2},
+ e018:{cyl:8,mains:5,cams:4,heads:2},
+ e019:{cyl:12,mains:7,cams:4,heads:2},
+ e020:{cyl:16,mains:9,cams:4,heads:2},
+ e021:{cyl:18,mains:10,cams:4,heads:2},
+ e022:{cyl:6,mains:4,cams:4,heads:2},
+ e023:{cyl:8,mains:5,cams:4,heads:2},
+ e024:{cyl:2,mains:3,cams:4,heads:2},
+ blk_f4:{cyl:4,mains:5,cams:4,heads:2},
+ blk_f6:{cyl:6,mains:4,cams:4,heads:2},
+ e025:{cyl:8,mains:5,cams:4,heads:2},
+ e026:{cyl:3,mains:4,cams:2,heads:1},
+ blk_i4:{cyl:4,mains:5,cams:2,heads:1},
+ e027:{cyl:5,mains:6,cams:2,heads:1},
+ e028:{cyl:6,mains:7,cams:2,heads:1},
+ e029:{cyl:8,mains:9,cams:2,heads:1},
+ e030:{cyl:4,mains:5,cams:2,heads:1},
+ e031:{cyl:1,mains:2,cams:2,heads:1},
+ e032:{cyl:2,mains:2,cams:4,heads:2},
+ e033:{cyl:10,mains:6,cams:4,heads:2},
+ blk_v12:{cyl:12,mains:7,cams:4,heads:2},
+ e034:{cyl:16,mains:9,cams:4,heads:2},
+ e035:{cyl:4,mains:3,cams:4,heads:2},
+ blk_v6:{cyl:6,mains:4,cams:4,heads:2},
+ blk_v8:{cyl:8,mains:5,cams:4,heads:2},
+ e036:{cyl:12,mains:7,cams:4,heads:2},
+ e037:{cyl:16,mains:9,cams:4,heads:2},
+ e038:{cyl:18,mains:10,cams:4,heads:2},
+ e039:{cyl:6,mains:4,cams:4,heads:2},
+ e040:{cyl:8,mains:5,cams:4,heads:2},
+ e041:{cyl:2,mains:3,cams:4,heads:2},
+ e042:{cyl:4,mains:5,cams:4,heads:2},
+ e043:{cyl:6,mains:4,cams:4,heads:2},
+ e044:{cyl:8,mains:5,cams:4,heads:2},
+ e045:{cyl:3,mains:4,cams:2,heads:1},
+ e046:{cyl:4,mains:5,cams:2,heads:1},
+ e047:{cyl:5,mains:6,cams:2,heads:1},
+ e048:{cyl:6,mains:7,cams:2,heads:1},
+ e049:{cyl:8,mains:9,cams:2,heads:1},
+ e050:{cyl:4,mains:5,cams:2,heads:1},
+ e051:{cyl:1,mains:2,cams:2,heads:1},
+ e052:{cyl:2,mains:2,cams:4,heads:2},
+ e053:{cyl:10,mains:6,cams:4,heads:2},
+ e054:{cyl:12,mains:7,cams:4,heads:2},
+ e055:{cyl:16,mains:9,cams:4,heads:2},
+ e056:{cyl:4,mains:3,cams:4,heads:2},
+ e057:{cyl:6,mains:4,cams:4,heads:2},
+ e058:{cyl:8,mains:5,cams:4,heads:2},
+ e059:{cyl:12,mains:7,cams:4,heads:2},
+ e060:{cyl:16,mains:9,cams:4,heads:2},
+ e061:{cyl:18,mains:10,cams:4,heads:2},
+ e062:{cyl:6,mains:4,cams:4,heads:2},
+ e063:{cyl:8,mains:5,cams:4,heads:2},
+ e064:{cyl:2,mains:3,cams:4,heads:2},
+ e065:{cyl:4,mains:5,cams:4,heads:2},
+ e066:{cyl:6,mains:4,cams:4,heads:2},
+ e067:{cyl:8,mains:5,cams:4,heads:2},
+ e068:{cyl:3,mains:4,cams:2,heads:1},
+ e069:{cyl:4,mains:5,cams:2,heads:1},
+ e070:{cyl:5,mains:6,cams:2,heads:1},
+ e071:{cyl:6,mains:7,cams:2,heads:1},
+ e072:{cyl:8,mains:9,cams:2,heads:1},
+ e073:{cyl:4,mains:5,cams:2,heads:1},
+ e074:{cyl:1,mains:2,cams:2,heads:1},
+ e075:{cyl:2,mains:2,cams:4,heads:2},
+ e076:{cyl:10,mains:6,cams:4,heads:2},
+ e077:{cyl:12,mains:7,cams:4,heads:2},
+ e078:{cyl:16,mains:9,cams:4,heads:2},
+ e079:{cyl:4,mains:3,cams:4,heads:2},
+ e080:{cyl:6,mains:4,cams:4,heads:2},
+ e081:{cyl:8,mains:5,cams:4,heads:2},
+ e082:{cyl:12,mains:7,cams:4,heads:2},
+ e083:{cyl:16,mains:9,cams:4,heads:2},
+ e084:{cyl:18,mains:10,cams:4,heads:2},
+ e085:{cyl:6,mains:4,cams:4,heads:2},
+ e086:{cyl:8,mains:5,cams:4,heads:2},
+ e087:{cyl:2,mains:3,cams:4,heads:2},
+ e088:{cyl:4,mains:5,cams:4,heads:2},
+ e089:{cyl:6,mains:4,cams:4,heads:2},
+ e090:{cyl:8,mains:5,cams:4,heads:2},
+ e091:{cyl:3,mains:4,cams:2,heads:1},
+ e092:{cyl:4,mains:5,cams:2,heads:1},
+ e093:{cyl:5,mains:6,cams:2,heads:1},
+ e094:{cyl:6,mains:7,cams:2,heads:1},
+ e095:{cyl:8,mains:9,cams:2,heads:1},
+ e096:{cyl:4,mains:5,cams:2,heads:1},
+ e097:{cyl:1,mains:2,cams:2,heads:1},
+ e098:{cyl:2,mains:2,cams:4,heads:2},
+ e099:{cyl:10,mains:6,cams:4,heads:2},
+ e100:{cyl:12,mains:7,cams:4,heads:2},
+ e101:{cyl:16,mains:9,cams:4,heads:2},
+ e102:{cyl:4,mains:3,cams:4,heads:2},
+ e103:{cyl:6,mains:4,cams:4,heads:2},
+ e104:{cyl:8,mains:5,cams:4,heads:2},
+ e105:{cyl:12,mains:7,cams:4,heads:2},
+ e106:{cyl:16,mains:9,cams:4,heads:2},
+ e107:{cyl:18,mains:10,cams:4,heads:2},
+ e108:{cyl:6,mains:4,cams:4,heads:2},
+ e109:{cyl:8,mains:5,cams:4,heads:2},
+ e110:{cyl:2,mains:3,cams:4,heads:2},
+ e111:{cyl:4,mains:5,cams:4,heads:2},
+ e112:{cyl:6,mains:4,cams:4,heads:2},
+ e113:{cyl:8,mains:5,cams:4,heads:2},
+ e114:{cyl:3,mains:4,cams:2,heads:1},
+ e115:{cyl:4,mains:5,cams:2,heads:1},
+ e116:{cyl:5,mains:6,cams:2,heads:1},
+ e117:{cyl:6,mains:7,cams:2,heads:1},
+ e118:{cyl:8,mains:9,cams:2,heads:1},
+ e119:{cyl:4,mains:5,cams:2,heads:1},
+ e120:{cyl:1,mains:2,cams:2,heads:1},
+ e121:{cyl:2,mains:2,cams:4,heads:2},
+ e122:{cyl:10,mains:6,cams:4,heads:2},
+ e123:{cyl:12,mains:7,cams:4,heads:2},
+ e124:{cyl:16,mains:9,cams:4,heads:2},
+ e125:{cyl:4,mains:3,cams:4,heads:2},
+ e126:{cyl:6,mains:4,cams:4,heads:2},
+ e127:{cyl:8,mains:5,cams:4,heads:2},
+ e128:{cyl:12,mains:7,cams:4,heads:2},
+ e129:{cyl:16,mains:9,cams:4,heads:2},
+ e130:{cyl:18,mains:10,cams:4,heads:2},
+ e131:{cyl:6,mains:4,cams:4,heads:2},
+ e132:{cyl:8,mains:5,cams:4,heads:2},
+ e133:{rotor:4},
+ e134:{rotor:1},
+ e135:{rotor:3},
+ e136:{rotor:2},
+ e137:{rotor:4},
+ e138:{rotor:1},
+ e139:{rotor:3},
+ e140:{rotor:2},
+ e141:{rotor:4},
+ e142:{rotor:1},
+ e143:{rotor:3},
+ e144:{rotor:2},
+ e145:{rotor:4},
+ e146:{rotor:1},
+ e147:{rotor:3},
+ e148:{rotor:2},
+ e149:{rotor:4},
+ e150:{rotor:1},
+ e151:{rotor:3},
+ e152:{rotor:2},
+ e153:{rotor:4},
+ e154:{rotor:1},
+ e155:{rotor:3},
+ e156:{rotor:2}
+};
+var KEY = 'engineCalc.v3';
+
+/* ---------- State ---------- */
+var S;
+function defaults(){
+  var s = {v:3, valve:'dohc', pv:5, mode:'cust', sec:'mode', set:{theme:'auto',round:false,stores:true,notes:true,compact:false}, bill:{build:{labPct:25,dtype:'pct',disc:''},other:{labPct:25,dtype:'pct',disc:''}}, engines:1, cyl:8, basis:'imp', slots:{}, extra:{}, price:{}, custom:[], tab:'other'};
+  SLOTS.forEach(function(sl){ s.slots[sl.id] = {part:'', qty:1}; });
+  return s;
+}
+function loadLS(){ try { var r = localStorage.getItem(KEY); return r ? JSON.parse(r) : null; } catch (e) { return null; } }
+function applyBlock(blockId, valveOnly){
+  var b = BLOCKINFO[blockId]; if (!b) return;
+  var v = S.valve, q = function(id, n){ S.slots[id].qty = n; };
+  if (b.rotor) {
+    if (valveOnly) return;
+    ['rod','pis','cam','head','spr','tap','ring','rodb'].forEach(function(id){ S.slots[id] = {part:'', qty:1}; });
+    q('apex', b.rotor); q('plug', b.rotor); q('blk', 1); q('crk', 1); q('pa', 1);
+    return;
+  }
+  if (!valveOnly) S.slots.apex = {part:'', qty:1};
+  var cams = v === 'dohc' ? b.cams : v === 'sohc' ? b.heads : 1;
+  var vpc = v === 'dohc' ? 4 : 2;
+  if (!valveOnly) {
+    S.cyl = b.cyl;
+    ['rod','pis','ring','rodb','plug'].forEach(function(id){ q(id, b.cyl); });
+    q('mainb', b.mains); q('head', b.heads); q('crk', 1); q('gask', 1); q('tim', 1); q('pa', 1); q('blk', 1);
+  }
+  q('cam', cams);
+  q('tap', b.cyl * vpc);
+  q('spr', b.cyl * vpc);
+}
+var PRESETS = {
+  billet:{crk:'crk_b',rod:'rod_b',pis:'pis_b',spr:'spr_t'},
+  forged:{crk:'crk_f',rod:'rod_f',pis:'pis_f',spr:'spr_f'}
+};
+function applyPreset(name){
+  var p = PRESETS[name]; if (!p) return;
+  var blk = S.slots.blk.part || 'blk_v8';
+  if ((BLOCKINFO[blk] || {}).rotor) blk = 'blk_v8';
+  S.slots.blk.part = blk;
+  applyBlock(blk, false);
+  var common = {cam:'cam',head:'head',gask:'gask',tim:'tim_c',tap:'tap',ring:'ring',rodb:'rodb',mainb:'mainb',plug:'plug'};
+  Object.keys(common).forEach(function(k){ S.slots[k].part = common[k]; });
+  Object.keys(p).forEach(function(k){ S.slots[k].part = p[k]; });
+}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+/* ---------- Helpers ---------- */
+function $(s){ return document.querySelector(s); }
+function $$(s){ return Array.prototype.slice.call(document.querySelectorAll(s)); }
+function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function applySettings(){
+  var r = document.documentElement, st = S.set;
+  if (st.theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', st.theme);
+  document.body.classList.toggle('nostore', !st.stores);
+  document.body.classList.toggle('compact', !!st.compact);
+}
+function money(n){ return (n == null || isNaN(n)) ? '—' : n.toLocaleString('en-US',{style:'currency',currency:'USD'}); }
+function num(v){ var n = parseFloat(String(v).replace(/[^0-9.]/g,'')); return isNaN(n) ? null : n; }
+function catalog(){
+  return BASE.concat(OTHER).concat(S.custom.map(function(c){ return {id:c.id,g:'cus',s:c.s,name:c.name,imp:c.imp,shelf:c.shelf,custom:true}; }));
+}
+function byId(id){ return catalog().filter(function(x){ return x.id === id; })[0]; }
+/* Data holds import cost. Customer price = import cost x pricing tier. Shop tool jobs are flat. */
+function markup(p){ return p < 100 ? 2 : p < 500 ? 1.75 : p < 1000 ? 1.5 : 1.25; }
+function importCost(it){ return it.imp; }
+function customerPrice(it){ var p = importCost(it); return p == null ? null : it.s === 'O' ? p : p * markup(p); }
+function price(it, b){ return b !== 'imp' ? it[b] : S.mode === 'imp' ? importCost(it) : customerPrice(it); }
+var SLOT_PARTS = {}; SLOTS.forEach(function(sl){ sl.parts.forEach(function(p){ SLOT_PARTS[p] = 1; }); });
+
+/* every priced line: {key, it, q} */
+function scope(){ return S.tab === 'prices' ? (S.back || 'other') : S.tab; }
+function BL(){ return S.bill[scope()]; }
+function lines(sc){
+  var out = [];
+  if (sc !== 'other') SLOTS.forEach(function(sl){
+    var v = S.slots[sl.id]; if (!v.part) return;
+    var it = byId(v.part); if (it) out.push({key:'s:'+sl.id, it:it, q:v.qty, label:sl.label});
+  });
+  if (sc !== 'build') Object.keys(S.extra).forEach(function(id){
+    var it = byId(id); if (it && S.extra[id] > 0) out.push({key:'x:'+id, it:it, q:S.extra[id]});
+  });
+  return out;
+}
+function totals(){
+  var t = {imp:{A:0,S:0,O:0,miss:0}, shelf:{A:0,S:0,O:0,miss:0}};
+  lines(scope()).forEach(function(l){
+    if (!l.q) return;
+    ['imp','shelf'].forEach(function(b){
+      var p = price(l.it, b);
+      if (p == null) { t[b].miss++; return; }
+      t[b][l.it.s] += p * l.q * S.engines;
+    });
+  });
+  ['imp','shelf'].forEach(function(b){ t[b].T = t[b].A + t[b].S + t[b].O; });
+  return t;
+}
+
+/* ---------- Build view ---------- */
+function pillHTML(it){ return it ? '<span class="pill '+it.s+'">'+(it.s==='A'?'Autoparts':it.s==='S'?'Scrapyard':'Shop tool')+'</span>' : ''; }
+function rowHTML(key, it, q, nameHTML, clearAttr){
+  var p = it ? price(it, S.basis) : null;
+  var dis = it ? '' : ' disabled';
+  return '<div class="row'+(it?'':' empty-slot')+'" data-row="'+key+'">' +
+    '<div class="nm">'+nameHTML+(it&&it.note&&S.set.notes?'<small>'+esc(it.note)+'</small>':'')+'</div>' +
+    '<div>'+pillHTML(it)+'</div>' +
+    '<div class="pr"><span class="lbl">Unit price</span>'+(!it?'<span class="dash">—</span>':p==null?'<span class="np">No price</span>':money(p))+'</div>' +
+    '<div><span class="lbl">Quantity</span><div class="qty"><button type="button" data-step="-1" data-key="'+key+'" aria-label="Fewer"'+dis+'>−</button><input class="qty-in" data-key="'+key+'" inputmode="numeric" aria-label="Quantity" value="'+q+'"'+dis+'><button type="button" data-step="1" data-key="'+key+'" aria-label="More"'+dis+'>+</button></div></div>' +
+    '<div class="lt" data-lt="'+key+'">'+(p==null||!it?'—':money(p*q))+'</div>' +
+    (clearAttr ? '<button type="button" class="x" '+clearAttr+' aria-label="Remove">×</button>' : '<div></div>') +
+  '</div>';
+}
+function optionGroup(slotId, name){
+  if (slotId === 'blk') return /Rotor Housing$/.test(name) ? 'Rotary housings' : name.replace(/ (Flat|Inline|L4|Single Piston|V-Twin|V\d|W\d).*$/, '');
+  if (slotId === 'rod') return name.split(' ')[0];
+  if (slotId === 'pis') return name.indexOf('Flat Top') === 0 ? 'Flat Top' : name.split(' ')[0];
+  if (slotId === 'pa') return /Turbocharger/.test(name) ? 'Turbochargers' : 'Superchargers';
+  if (slotId === 'spr') return name.split(' ')[0];
+  return '';
+}
+function optionsHTML(slot, chosen){
+  var groups = [], by = {};
+  slot.parts.forEach(function(pid){
+    var p = byId(pid), g = optionGroup(slot.id, p.name);
+    if (!by[g]) { by[g] = ''; groups.push(g); }
+    by[g] += '<option value="'+pid+'"'+(pid===chosen?' selected':'')+'>'+esc(p.name)+'</option>';
+  });
+  return groups.map(function(g){ return g ? '<optgroup label="'+esc(g)+'">'+by[g]+'</optgroup>' : by[g]; }).join('');
+}
+function renderParts(){
+  var html = '<div class="row head"><div>Part</div><div>Store</div><div>Unit price</div><div>Qty</div><div style="text-align:right">Line</div><div></div></div>';
+  GROUPS.forEach(function(g){
+    var sl = SLOTS.filter(function(x){ return x.g === g[0]; });
+    if (!sl.length) return;
+    html += '<h3 class="gh">'+g[1]+'</h3>';
+    sl.forEach(function(s){
+      var v = S.slots[s.id], it = v.part ? byId(v.part) : null;
+      var sel = '<span class="slot">'+s.label+(S.set.notes&&s.hint?'<em class="hint"> · '+s.hint+'</em>':'')+'</span><select data-slot="'+s.id+'" aria-label="'+s.label+'"><option value="">None</option>' +
+        optionsHTML(s, v.part) + '</select>';
+      html += rowHTML('s:'+s.id, it, v.qty, sel, it ? 'data-clearslot="'+s.id+'"' : '');
+    });
+  });
+  $('#parts').innerHTML = html;
+}
+function syncControls(){
+  $('#valveSel').value = S.valve;
+  var bl = BL();
+  $('#labPct').value = bl.labPct;
+  $('#discVal').value = bl.disc;
+  $$('[data-dtype]').forEach(function(b){ b.setAttribute('aria-pressed', String(bl.dtype === b.dataset.dtype)); });
+  $('#billName').textContent = scope() === 'build' ? 'Engine bill' : 'Repairs and upgrades bill';
+  $('#modeNote').hidden = S.mode !== 'imp';
+  $('[data-copy="pay"]').disabled = S.mode === 'imp';
+  $('#sub').textContent = (S.tab === 'build' ? 'Pick a block and the quantities fill in.' : S.tab === 'other' ? 'Search for a part and click it to add it.' : 'Prices are in USD.');
+  $('#settingsBtn').setAttribute('aria-pressed', String(S.tab === 'prices'));
+  $('#setLbl').textContent = S.tab === 'prices' ? 'Back' : 'Settings';
+  $$('[data-tab]').forEach(function(b){ b.setAttribute('aria-pressed', String(S.tab === b.dataset.tab)); });
+  $('#otherView').hidden = S.tab !== 'other';
+  $$('[data-mode]').forEach(function(b){ b.setAttribute('aria-pressed', String(S.mode === b.dataset.mode)); });
+  $('#wrap').classList.toggle('solo', S.tab === 'prices');
+  $('#summary').hidden = S.tab === 'prices';
+  $$('[data-sec]').forEach(function(b){ b.setAttribute('aria-pressed', String(S.sec === b.dataset.sec)); });
+  $$('.sec').forEach(function(el){ el.hidden = el.id !== 'sec-' + S.sec; });
+  $$('[data-themeopt]').forEach(function(b){ b.setAttribute('aria-pressed', String(S.set.theme === b.dataset.themeopt)); });
+  $$('[data-flag]').forEach(function(c){ c.checked = !!S.set[c.dataset.flag]; });
+  applySettings();
+  $('#buildView').hidden = S.tab !== 'build';
+  $('#pricesView').hidden = S.tab !== 'prices';
+}
+
+/* ---------- Other parts view ---------- */
+function renderOther(){
+  var sel = $('#oCat');
+  if (!sel.options.length) {
+    sel.innerHTML = '<option value="">All categories</option>' + OTHER_GROUPS.slice().sort().map(function(n){ return '<option>'+esc(n)+'</option>'; }).join('');
+  }
+  var q = $('#oq').value.trim().toLowerCase(), cat = sel.value, res = $('#oResults');
+  if (!q && !cat) { res.innerHTML = '<div class="hintline">Type a part name or pick a category to find parts.</div>'; }
+  else {
+    var words = q.split(/\s+/).filter(Boolean);
+    var found = OTHER.filter(function(it){
+      if (cat && it.g !== cat) return false;
+      var hay = (it.name + ' ' + it.g).toLowerCase();
+      return words.every(function(w){ return hay.indexOf(w) > -1; });
+    });
+    var shown = found.slice(0, 30);
+    res.innerHTML = shown.map(function(it){
+      var p = price(it, 'imp'), n = S.extra[it.id] || 0;
+      return '<button type="button" data-addother="'+it.id+'"><span>'+esc(it.name)+'</span>'+pillHTML(it)+'<span class="pr">'+(p==null?'No price':money(p))+'</span><span class="oadd">'+(n?'Added ×'+n:'+ Add')+'</span></button>';
+    }).join('') + (found.length > shown.length ? '<div class="more">'+(found.length - shown.length)+' more. Type more of the name to narrow it down.</div>' : '') + (found.length ? '' : '<div class="hintline">No parts match.</div>');
+  }
+  var html = '<div class="row head"><div>Part</div><div>Store</div><div>Unit price</div><div>Qty</div><div style="text-align:right">Line</div><div></div></div>', any = false;
+  OTHER_GROUPS.slice().sort().forEach(function(g){
+    var rows = OTHER.filter(function(it){ return it.g === g && S.extra[it.id] > 0; });
+    if (!rows.length) return; any = true;
+    html += '<h3 class="gh">'+esc(g)+'</h3>' + rows.map(function(it){ return rowHTML('x:'+it.id, it, S.extra[it.id], esc(it.name), 'data-remove="'+it.id+'"'); }).join('');
+  });
+  if (!any) html += '<div class="hintline" style="padding:18px 2px;color:var(--muted)">Nothing added yet. Search above and click a part to add it.</div>';
+  $('#oList').innerHTML = html;
+}
+
+/* ---------- Summary ---------- */
+function listText(){
+  var out = [], L = lines(scope());
+  ['A','S','O'].forEach(function(st){
+    var items = L.filter(function(l){ return l.it.s === st && l.q > 0; });
+    if (!items.length) return;
+    out.push(STORE[st]);
+    items.forEach(function(l){ out.push(l.it.name + ' x' + (l.q * S.engines)); });
+    out.push('');
+  });
+  return out.join('\n').trim() || 'Nothing selected yet.';
+}
+var CUR = {grand:0, otm:0};
+function payText(){
+  var used = lines(scope()).filter(function(l){ return l.q > 0; }).map(function(l){ return l.it.name + ' x' + l.q; });
+  return 'Grand Total: ' + money(CUR.grand) + '\nOTM: ' + money(CUR.otm) + '\nParts Used: ' + used.join(', ');
+}
+function updateSummary(){
+  var t = totals().imp, parts = t.T;
+  var bl = BL(), lp = num(bl.labPct); if (lp == null) lp = 0;
+  var lab = parts * lp / 100;
+  var dv = num(bl.disc) || 0;
+  var disc = bl.dtype === 'pct' ? (parts + lab) * Math.min(dv, 100) / 100 : dv;
+  disc = Math.min(disc, parts + lab);
+  $('#tParts').textContent = money(parts);
+  $('#tLab').textContent = money(lab);
+  $('#discRow').hidden = !disc;
+  $('#tDisc').textContent = '−' + money(disc);
+  var raw = parts + lab - disc, grand = S.set.round ? Math.round(raw) : raw;
+  $('#tGrand').textContent = S.set.round ? grand.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0,minimumFractionDigits:0}) : money(grand);
+  var rn = $('#roundNote'); rn.hidden = !(S.set.round && Math.abs(raw - grand) > 0.004);
+  rn.textContent = 'Rounded from ' + money(raw);
+  $('#tOtm').textContent = money(lab);
+  var m = $('#miss');
+  m.hidden = !t.miss;
+  m.textContent = t.miss + (t.miss === 1 ? ' part has' : ' parts have') + ' no price, so the total is short.';
+  CUR.grand = grand; CUR.otm = lab;
+  $('#list').textContent = listText();
+  $('#pay').textContent = S.mode === 'imp' ? 'Switch to customer price in Settings to copy the pay log.' : payText();
+}
+function lineFor(key){ return lines().filter(function(l){ return l.key === key; })[0]; }
+function refreshLine(key){
+  var l = lineFor(key), el = document.querySelector('[data-lt="'+key+'"]');
+  if (!el) return;
+  var p = l ? price(l.it, S.basis) : null;
+  el.textContent = (!l || p == null) ? '—' : money(p * l.q);
+}
+function getQty(key){ return key.charAt(0) === 's' ? S.slots[key.slice(2)].qty : (S.extra[key.slice(2)] || 0); }
+function putQty(key, v){ if (key.charAt(0) === 's') S.slots[key.slice(2)].qty = v; else S.extra[key.slice(2)] = v; }
+
+/* ---------- Events ---------- */
+function setQty(key, v){
+  v = Math.max(0, Math.min(999, Math.round(v) || 0));
+  putQty(key, v);
+  var inp = document.querySelector('.qty-in[data-key="'+key+'"]'); if (inp) inp.value = v;
+  refreshLine(key); updateSummary(); save();
+}
+function full(){ syncControls(); renderParts(); renderOther(); updateSummary(); save(); }
+document.addEventListener('click', function(e){
+  var t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.dtype) { BL().dtype = t.dataset.dtype; syncControls(); updateSummary(); save(); }
+  else if (t.id === 'settingsBtn') {
+    if (S.tab === 'prices') S.tab = S.back || 'other'; else { S.back = S.tab; S.tab = 'prices'; }
+    syncControls(); if (S.tab !== 'prices') { renderParts(); renderOther(); } updateSummary(); save();
+  }
+  else if (t.dataset.tab) { S.tab = t.dataset.tab; syncControls(); renderParts(); renderOther(); updateSummary(); save(); }
+  else if (t.dataset.addother) { S.extra[t.dataset.addother] = (S.extra[t.dataset.addother] || 0) + 1; renderOther(); updateSummary(); save(); }
+  else if (t.dataset.step) { setQty(t.dataset.key, getQty(t.dataset.key) + parseInt(t.dataset.step, 10)); }
+  else if (t.dataset.clearslot) { S.slots[t.dataset.clearslot].part = ''; full(); }
+  else if (t.dataset.remove) { S.extra[t.dataset.remove] = 0; full(); }
+  else if (t.dataset.mode) { S.mode = t.dataset.mode; syncControls(); renderParts(); renderOther(); updateSummary(); save(); }
+  else if (t.dataset.sec) { S.sec = t.dataset.sec; syncControls(); save(); }
+  else if (t.dataset.themeopt) { S.set.theme = t.dataset.themeopt; syncControls(); updateSummary(); save(); }
+  else if (t.dataset.danger) {
+    if (t.dataset.arm) {
+      var act = t.dataset.danger;
+      if (act === 'clearBuild') { SLOTS.forEach(function(sl){ S.slots[sl.id] = {part:'', qty:1}; }); S.extra = {}; S.bill.build.disc = ''; S.bill.other.disc = ''; }
+      else if (act === 'newJob') {
+        if (scope() === 'build') { SLOTS.forEach(function(sl){ S.slots[sl.id] = {part:'', qty:1}; }); S.bill.build.disc = ''; }
+        else { S.extra = {}; S.bill.other.disc = ''; }
+      }
+      else if (act === 'resetAll') { var keepTab = 'prices'; S = defaults(); S.tab = keepTab; }
+      t.textContent = 'Done'; delete t.dataset.arm;
+      setTimeout(function(){ t.textContent = t.dataset.label; }, 1500);
+      syncControls(); renderParts(); renderOther(); updateSummary(); save();
+    } else {
+      t.dataset.label = t.dataset.label || t.textContent; t.dataset.arm = '1'; t.textContent = 'Click again to confirm';
+      setTimeout(function(){ if (t.dataset.arm) { delete t.dataset.arm; t.textContent = t.dataset.label; } }, 3500);
+    }
+  }
+  else if (t.dataset.copy) {
+    var kind = t.dataset.copy, msg = $('#msg-' + kind), text = kind === 'pay' ? payText() : listText();
+    function fallback(){
+      var r = document.createRange(); r.selectNodeContents($(kind === 'pay' ? '#pay' : '#list'));
+      var sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      msg.textContent = 'Selected. Press Ctrl+C.';
+    }
+    try { navigator.clipboard.writeText(text).then(function(){ msg.textContent = 'Copied'; }, fallback); } catch (err) { fallback(); }
+    setTimeout(function(){ msg.textContent = ''; }, 3000);
+  }
+});
+document.addEventListener('input', function(e){
+  var t = e.target;
+  if (t.classList.contains('qty-in')) { var n = parseInt(t.value, 10); putQty(t.dataset.key, isNaN(n) ? 0 : Math.max(0, n)); refreshLine(t.dataset.key); updateSummary(); save(); }
+  else if (t.id === 'oq') { renderOther(); }
+  else if (t.id === 'labPct') { BL().labPct = t.value; updateSummary(); save(); }
+  else if (t.id === 'discVal') { BL().disc = t.value; updateSummary(); save(); }
+});
+document.addEventListener('change', function(e){
+  var t = e.target;
+  if (t.dataset && t.dataset.slot) {
+    var sl = S.slots[t.dataset.slot], was = sl.part;
+    sl.part = t.value;
+    var def = SLOTS.filter(function(x){ return x.id === t.dataset.slot; })[0];
+    if (t.dataset.slot === 'blk' && t.value) applyBlock(t.value, false);
+    else if (t.value && !was) sl.qty = def.cyl ? S.cyl : 1;
+    full();
+  }
+  else if (t.dataset && t.dataset.flag) { S.set[t.dataset.flag] = t.checked; syncControls(); renderParts(); updateSummary(); save(); }
+  else if (t.id === 'presetSel') { if (t.value) applyPreset(t.value); t.value = ''; full(); }
+  else if (t.id === 'valveSel') { S.valve = t.value; if (S.slots.blk.part) applyBlock(S.slots.blk.part, true); full(); }
+  else if (t.id === 'oCat') { renderOther(); }
+  else if (t.id === 'addPart' && t.value) { S.extra[t.value] = 1; full(); }
+});
+/* ---------- Boot ---------- */
+function start(data){
+  var d = (data && data.v) ? data : loadLS();
+  S = defaults();
+  if (d && d.v === 3) {
+    Object.keys(d).forEach(function(k){ S[k] = d[k]; });
+    SLOTS.forEach(function(sl){ if (!S.slots[sl.id]) S.slots[sl.id] = {part:'', qty:1}; });
+    S.engines = 1;
+    S.basis = 'imp';
+    var okx = {}; OTHER.forEach(function(o){ okx[o.id] = 1; }); Object.keys(S.extra || {}).forEach(function(k){ if (!okx[k]) delete S.extra[k]; });
+    S.tab = 'other';
+    if (!d.bill) { var ob = {labPct: d.labPct != null ? d.labPct : 25, dtype: d.dtype || 'pct', disc: d.disc || ''}; S.bill = {build: Object.assign({}, ob), other: Object.assign({}, ob)}; }
+    S.bill.build = Object.assign({labPct:25,dtype:'pct',disc:''}, S.bill.build); S.bill.other = Object.assign({labPct:25,dtype:'pct',disc:''}, S.bill.other);
+    S.set = defaults().set;
+    if (!document.getElementById('sec-' + S.sec)) S.sec = 'mode';
+    S.price = {};
+    if (S.mode !== 'imp') S.mode = 'cust';
+  }
+  if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(function(){ return S; });
+  syncControls();
+  renderParts();
+  renderOther();
+  updateSummary();
+}
+if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);
+else start((window.claude && window.claude.hot && window.claude.hot.data) || {});
+</script>
+</body>
+</html>
