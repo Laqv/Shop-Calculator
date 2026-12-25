@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A parts and labour bill calculator for a roleplay mechanic shop. One tab for body repairs, cosmetics, brakes, radiators and other upgrades, and one for engine builds, each with its own bill. Choose each part from dropdowns (picking a block fills in the quantities), edit quantities, and see the parts cost, labour at an editable percent, discounts, the grand total, the amount owed to the mechanic, and a copyable shopping list. Styled like a parts-counter invoice. Also called an engine build cost sheet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Layout idea: parts-counter invoice. Parts list on the left, sticky totals slip on the right. */
 :root{--bg:#eceff2;--panel:#fff;--field:#f5f7f9;--ink:#15212c;--muted:#5b6876;--line:#d5dbe1;--accent:#d9480f;--accent-ink:#fff;--store-a:#1c6ea4;--store-s:#7a5f00;--good:#2b8a3e;--warn:#b45309;--display:'Barlow Condensed','Arial Narrow',sans-serif;--body:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;color-scheme:light}
@@ -165,6 +165,7 @@ input:not([type=checkbox]),select,.btn,.setbtn,.qty button,.seg button{min-heigh
 <div class="sgrid">
 <nav class="snav" aria-label="Settings sections">
 <button type="button" data-sec="mode">Price mode</button>
+<button type="button" data-sec="look">Look</button>
 <button type="button" data-sec="data">Reset and data</button>
 </nav>
 <div>
@@ -173,10 +174,15 @@ input:not([type=checkbox]),select,.btn,.setbtn,.qty button,.seg button{min-heigh
 <div class="srow"><div><b>Show prices as</b><span class="d">Customer price is what you charge. Import cost is what the shop pays. The pay log can only be copied in customer price.</span></div>
 <div class="seg" role="group" aria-label="Price mode"><button type="button" data-mode="cust">Customer price</button><button type="button" data-mode="imp">Import cost</button></div></div>
 </div>
+<div class="card sec" id="sec-look" hidden>
+<h3>Look</h3><p class="sub">Changes how the calculator looks. Prices and bills stay the same.</p>
+<div class="srow"><div><b>Theme</b><span class="d">New has the blue header and yellow total. Old is the plainer one.</span></div>
+<div class="seg" role="group" aria-label="Theme"><button type="button" data-look="new">New</button><button type="button" data-look="old">Old</button></div></div>
+</div>
 <div class="card sec" id="sec-data" hidden>
 <h3>Reset and data</h3><p class="sub">Each button asks you to click twice, so nothing is lost by accident.</p>
 <div class="srow"><div><b>Clear the current build</b><span class="d">Removes every part and discount on both tabs.</span></div><button type="button" class="btn ghost" data-danger="clearBuild">Clear build</button></div>
-<div class="srow"><div><b>Reset everything</b><span class="d">Clears both bills and puts labour and price mode back to normal.</span></div><button type="button" class="btn ghost" data-danger="resetAll">Reset all</button></div>
+<div class="srow"><div><b>Reset everything</b><span class="d">Clears both bills and puts labour, price mode and theme back to normal.</span></div><button type="button" class="btn ghost" data-danger="resetAll">Reset all</button></div>
 </div>
 </div>
 </div>
@@ -250,6 +256,42 @@ input:not([type=checkbox]),select,.btn,.setbtn,.qty button,.seg button{min-heigh
 </aside>
 </div>
 
+<style id="newlook">
+/* Workshop look: tool-chest blue header, safety-yellow total. Loaded last so it overrides the earlier blocks. */
+:root{--bg:#e6e9eb;--panel:#fff;--field:#f3f5f6;--ink:#16242e;--muted:#55646f;--line:#cdd4d9;--accent:#1d5a8c;--accent-ink:#fff;--band:#17354f;--tag:#f5bc14;--tag-ink:#17202a;--display:'Barlow Condensed','Arial Narrow',sans-serif;--body:'Barlow',system-ui,sans-serif;--mono:'Barlow',system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14191e;--panel:#1e262d;--field:#161d23;--ink:#e8edf0;--muted:#9daab4;--line:#323e48;--accent:#8cc2ec;--accent-ink:#0e1a24;--band:#0f2538;--tag:#f5bc14;--tag-ink:#17202a}}
+:root[data-theme="light"]{--bg:#e6e9eb;--panel:#fff;--field:#f3f5f6;--ink:#16242e;--muted:#55646f;--line:#cdd4d9;--accent:#1d5a8c;--accent-ink:#fff;--band:#17354f;--tag:#f5bc14;--tag-ink:#17202a}
+:root[data-theme="dark"]{--bg:#14191e;--panel:#1e262d;--field:#161d23;--ink:#e8edf0;--muted:#9daab4;--line:#323e48;--accent:#8cc2ec;--accent-ink:#0e1a24;--band:#0f2538;--tag:#f5bc14;--tag-ink:#17202a}
+body{font-size:16px;font-variant-numeric:tabular-nums}
+.top{max-width:none;background:var(--band);color:#fff;border-bottom:5px solid var(--tag);padding:20px max(16px,calc((100% - 1288px)/2)) 0;align-items:flex-end}
+.top h1{font-size:44px;text-transform:none;letter-spacing:0;padding-bottom:2px}
+.top p{color:#c3d3e0;margin:2px 0 14px}
+.hbtns{align-self:flex-end;align-items:flex-end;gap:16px}
+.tabs{background:none;border:0;border-radius:0;padding:0;gap:4px}
+.tabs button{background:rgba(255,255,255,.1);color:#fff;border-radius:8px 8px 0 0;padding:11px 18px;min-height:46px;font-weight:600}
+.tabs button[aria-pressed="true"]{background:var(--bg);color:var(--ink)}
+.tabs button[aria-pressed="true"]{box-shadow:inset 0 4px 0 var(--tag)}
+.oadd{white-space:nowrap}
+@media (max-width:500px){.hbtns{gap:8px;flex-wrap:nowrap}.tabs button{padding:10px 9px;font-size:14px}.setbtn{padding:8px 10px;font-size:14px}}
+.setbtn{background:none;color:#fff;border-color:rgba(255,255,255,.35);margin-bottom:6px}
+.setbtn[aria-pressed="true"]{background:var(--tag);color:var(--tag-ink);border-color:var(--tag)}
+.top :focus-visible{outline-color:var(--tag)}
+.wrap{padding-top:20px}
+.card{border-radius:6px;box-shadow:none}
+.card h2,.gh,.sec h3,#summary h3,.row.head,.nm .slot{text-transform:none;letter-spacing:0}
+.card h2{font:700 22px/1 var(--display);color:var(--ink)}
+.gh{font-size:23px;margin-top:20px;padding-bottom:4px;border-bottom:3px solid var(--ink)}
+.row.head{font-size:13px;font-weight:600}
+.nm .slot{font-size:13px;font-weight:600}
+.hint{font-size:12px}
+#summary h3{font-size:23px}
+#summary{border-top:5px solid var(--accent)}
+.tot .grand{display:block;background:var(--tag);color:var(--tag-ink);border:0;border-radius:6px;margin-top:12px;padding:10px 14px 8px}
+.tot .grand dt{color:var(--tag-ink);font-weight:600}
+.tot .grand dd{font:700 46px/1.05 var(--display);text-align:right}
+.lt,.pr,.tot dd{font-weight:600}
+.pill{border-radius:4px}
+</style>
 <script>
 /* ---------- Catalog ---------- */
 var OTHER = [
@@ -878,7 +920,7 @@ var KEY = 'engineCalc.v3';
 /* ---------- State ---------- */
 var S;
 function defaults(){
-  var s = {v:3, valve:'dohc', pv:5, mode:'cust', sec:'mode', set:{theme:'auto',round:false,stores:true,notes:true,compact:false}, bill:{build:{labPct:25,dtype:'pct',disc:''},other:{labPct:25,dtype:'pct',disc:''}}, engines:1, cyl:8, basis:'imp', slots:{}, extra:{}, price:{}, custom:[], tab:'other'};
+  var s = {v:3, valve:'dohc', pv:5, mode:'cust', look:'new', sec:'mode', set:{theme:'auto',round:false,stores:true,notes:true,compact:false}, bill:{build:{labPct:25,dtype:'pct',disc:''},other:{labPct:25,dtype:'pct',disc:''}}, engines:1, cyl:8, basis:'imp', slots:{}, extra:{}, price:{}, custom:[], tab:'other'};
   SLOTS.forEach(function(sl){ s.slots[sl.id] = {part:'', qty:1}; });
   return s;
 }
@@ -1031,6 +1073,8 @@ function syncControls(){
   $('#setLbl').textContent = S.tab === 'prices' ? 'Back' : 'Settings';
   $$('[data-tab]').forEach(function(b){ b.setAttribute('aria-pressed', String(S.tab === b.dataset.tab)); });
   $('#otherView').hidden = S.tab !== 'other';
+  $('#newlook').disabled = S.look === 'old';
+  $$('[data-look]').forEach(function(b){ b.setAttribute('aria-pressed', String((S.look === 'old' ? 'old' : 'new') === b.dataset.look)); });
   $$('[data-mode]').forEach(function(b){ b.setAttribute('aria-pressed', String(S.mode === b.dataset.mode)); });
   $('#wrap').classList.toggle('solo', S.tab === 'prices');
   $('#summary').hidden = S.tab === 'prices';
@@ -1144,6 +1188,7 @@ document.addEventListener('click', function(e){
   else if (t.dataset.step) { setQty(t.dataset.key, getQty(t.dataset.key) + parseInt(t.dataset.step, 10)); }
   else if (t.dataset.clearslot) { S.slots[t.dataset.clearslot].part = ''; full(); }
   else if (t.dataset.remove) { S.extra[t.dataset.remove] = 0; full(); }
+  else if (t.dataset.look) { S.look = t.dataset.look; syncControls(); save(); }
   else if (t.dataset.mode) { S.mode = t.dataset.mode; syncControls(); renderParts(); renderOther(); updateSummary(); save(); }
   else if (t.dataset.sec) { S.sec = t.dataset.sec; syncControls(); save(); }
   else if (t.dataset.themeopt) { S.set.theme = t.dataset.themeopt; syncControls(); updateSummary(); save(); }
